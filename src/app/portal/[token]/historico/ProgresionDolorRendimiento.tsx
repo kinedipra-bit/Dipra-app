@@ -49,7 +49,7 @@ export function ProgresionDolorRendimiento({ semanas }: { semanas: SemanaDolorRe
   const maxVolumen = Math.max(...semanas.map((s) => s.volumen), 1);
 
   const yVolumen = (v: number) => ALTO - PAD_Y - (v / maxVolumen) * (ALTO - PAD_Y * 2);
-  const yDolor = (d: number) => ALTO - PAD_Y - (d / 5) * (ALTO - PAD_Y * 2);
+  const yDolor = (d: number) => ALTO - PAD_Y - (d / 10) * (ALTO - PAD_Y * 2);
 
   const puntosVolumen = semanas.map((s, i) => `${xs[i]},${yVolumen(s.volumen)}`).join(" ");
   const dolorValores = semanas.map((s) => s.dolorPromedio);
@@ -97,7 +97,7 @@ export function ProgresionDolorRendimiento({ semanas }: { semanas: SemanaDolorRe
         </span>
         <span className="flex items-center gap-1.5">
           <span className="dp-bg-alert h-2 w-2 rounded-full" />
-          <span className="dp-body">Dolor promedio (0-5)</span>
+          <span className="dp-body">Dolor promedio (0-10)</span>
         </span>
       </div>
     </section>
