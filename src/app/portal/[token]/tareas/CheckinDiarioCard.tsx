@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import type { CheckinDiario } from "@/lib/dipra/types";
 import { guardarCheckinDiario } from "./actions";
+import { EscalaDolorEva } from "./EscalaDolorEva";
 
 const ESCALA = [0, 1, 2, 3, 4, 5] as const;
 
@@ -78,7 +79,7 @@ export function CheckinDiarioCard({
               ✓ Ya registraste cómo te sentís hoy
             </h2>
             <p className="dp-body mt-1 text-sm">
-              Dolor {dolor}/5 · Energía {energia}/5
+              Dolor {dolor}/10 · Energía {energia}/5
             </p>
           </div>
           <button
@@ -99,7 +100,14 @@ export function CheckinDiarioCard({
         ¿Cómo te sentís hoy?
       </h2>
       <div className="flex flex-col gap-4">
-        <Selector label="Dolor / molestia" extremos={["Nada", "Mucho"]} value={dolor} onChange={setDolor} />
+        <div>
+          <p className="dp-body mb-1.5 text-sm font-medium">Dolor / molestia</p>
+          <EscalaDolorEva value={dolor} onChange={setDolor} />
+          <div className="dp-muted mt-1 flex justify-between text-[10px]">
+            <span>Sin dolor</span>
+            <span>Insoportable</span>
+          </div>
+        </div>
         <Selector label="Energía" extremos={["Agotado/a", "A full"]} value={energia} onChange={setEnergia} />
         <label className="flex flex-col gap-1 text-sm">
           <span className="dp-body font-medium">Algo que quieras contarme (opcional)</span>

@@ -1,16 +1,15 @@
 import type { CheckinDiario } from "@/lib/dipra/types";
+import { caraDolor } from "@/app/portal/[token]/tareas/EscalaDolorEva";
 
 function fmtFecha(f: string) {
   const d = new Date(f + "T00:00:00");
   return isNaN(d.getTime()) ? f : d.toLocaleDateString("es-CL", { day: "2-digit", month: "short" });
 }
 
-// Tono según dolor (más dolor = más alerta) — igual criterio de 3 niveles
-// que tonoEscala en calc.ts, pero acá el 0 es bueno (no hay escala
-// invertida reusable porque el rango es 0-5, no 1-10).
+// Tono según dolor (más dolor = más alerta) — escala EVA 0-10.
 function tonoDolor(n: number) {
-  if (n >= 4) return "dp-bg-alert";
-  if (n >= 2) return "dp-bg-amber";
+  if (n >= 7) return "dp-bg-alert";
+  if (n >= 4) return "dp-bg-amber";
   return "dp-bg-brand";
 }
 
@@ -30,7 +29,7 @@ export function CheckinsDiariosSection({ checkins }: { checkins: CheckinDiario[]
           <div key={c.id} className="dp-bg-faint flex flex-col items-center gap-1 rounded-xl px-2.5 py-2" title={c.nota || undefined}>
             <span className="dp-muted text-[9px] font-medium">{fmtFecha(c.fecha)}</span>
             <span className={`${tonoDolor(c.dolor)} rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold text-white`}>
-              Dolor {c.dolor}
+              {caraDolor(c.dolor)} Dolor {c.dolor}/10
             </span>
             <span className="dp-muted font-mono text-[10px]">Energía {c.energia}</span>
           </div>
