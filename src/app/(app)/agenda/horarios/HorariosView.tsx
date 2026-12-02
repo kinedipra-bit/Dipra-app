@@ -51,7 +51,7 @@ export function HorariosView({
   const [hora, setHora] = useState("09:00");
   const [tipo, setTipo] = useState<string>(TIPOS_CITA[0]);
   const [pending, startTransition] = useTransition();
-  const [semanas, setSemanas] = useState(4);
+  const [semanas, setSemanas] = useState(1);
   const [generando, startGenerar] = useTransition();
   const [resultado, setResultado] = useState<string | null>(null);
 
