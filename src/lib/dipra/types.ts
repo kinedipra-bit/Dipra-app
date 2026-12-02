@@ -22,6 +22,13 @@ export interface Cliente {
   // Nicolás nunca le comparte el plan) — apaga los avisos de "sin
   // compartir"/"el cliente ve otra semana" en Plan y Tareas. Default true.
   portal_habilitado: boolean;
+  // Cliente dado de alta — ya entrena independiente, Nicolás no le va a
+  // programar más semanas. Apaga el aviso de "semana completa — falta
+  // programar la siguiente" (ver alertasProgramacion.ts), que si no se
+  // queda sonando para siempre si el cliente sigue completando sus días
+  // por su cuenta. No afecta el portal ni sus sesiones — puede seguir
+  // registrándolas igual.
+  de_alta: boolean;
   // Objetivo/motivo de consulta/anamnesis — texto libre de Evaluación,
   // distinto de `objetivo` (más corto, orientado a la meta de entrenamiento).
   motivo_consulta: string;

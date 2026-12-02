@@ -75,6 +75,18 @@ export async function enviarLinkPortal(clienteId: string): Promise<{ ok: true } 
   return { ok: true };
 }
 
+// "Dar de alta" / reactivar — no requiere admin a propósito: es un estado
+// operativo del día a día (como marcar una sesión revisada), no una edición
+// de la ficha clínica. Ver Cliente.de_alta y alertasProgramacion.ts.
+export async function actualizarDeAlta(clienteId: string, valor: boolean) {
+  const supabase = await createClient();
+  const { error } = await supabase.from("clients").update({ de_alta: valor }).eq("id", clienteId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/clientes/${clienteId}`, "layout");
+  revalidatePath("/clientes");
+  revalidatePath("/");
+}
+
 export async function updateClienteFicha(clienteId: string, patch: Record<string, unknown>) {
   await requireAdmin();
   const supabase = await createClient();

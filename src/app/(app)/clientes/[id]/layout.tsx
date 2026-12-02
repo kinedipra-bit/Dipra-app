@@ -6,6 +6,7 @@ import { calcularEdad, diasHastaCumpleanos } from "@/lib/dipra/cumpleanos";
 import { obtenerRolActual } from "@/lib/dipra/auth";
 import type { Cliente } from "@/lib/dipra/types";
 import { DeleteClienteButton } from "./DeleteClienteButton";
+import { DeAltaButton } from "./DeAltaButton";
 import { ClienteTabs } from "./ClienteTabs";
 import { CopyPortalLink } from "./CopyPortalLink";
 import { VerPortalButton } from "./VerPortalButton";
@@ -85,6 +86,7 @@ export default async function ClienteLayout({
           >
             Agendar
           </Link>
+          <DeAltaButton clienteId={cliente.id} deAlta={cliente.de_alta} />
           <DeleteClienteButton clienteId={cliente.id} clienteNombre={cliente.nombre} />
         </div>
       </div>

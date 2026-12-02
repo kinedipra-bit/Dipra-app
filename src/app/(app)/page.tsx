@@ -25,8 +25,8 @@ export default async function InicioPage() {
       supabase.from("sesiones").select("id", { count: "exact", head: true }).eq("fecha", today),
       supabase
         .from("clients")
-        .select("id, nombre, semana_activa_id")
-        .returns<Pick<Cliente, "id" | "nombre" | "semana_activa_id">[]>(),
+        .select("id, nombre, semana_activa_id, de_alta")
+        .returns<Pick<Cliente, "id" | "nombre" | "semana_activa_id" | "de_alta">[]>(),
     ]);
 
   const clienteIds = (clientes ?? []).map((c) => c.id);
@@ -56,6 +56,7 @@ export default async function InicioPage() {
       dias: semana?.dias ?? [],
       semanaCreatedAt: semana?.created_at,
       sesiones: sesionesCliente,
+      deAlta: c.de_alta,
     });
     return alertas.length > 0 ? [{ id: c.id, nombre: c.nombre, alertas }] : [];
   });
