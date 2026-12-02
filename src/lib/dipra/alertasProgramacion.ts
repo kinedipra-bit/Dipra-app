@@ -25,10 +25,16 @@ export function alertasCliente({
   dias,
   semanaCreatedAt,
   sesiones,
+  deAlta = false,
 }: {
   dias: DiaPlan[];
   semanaCreatedAt: string | null | undefined;
   sesiones: SesionParaAlerta[];
+  // Cliente dado de alta (ver Cliente.de_alta) — ya entrena independiente,
+  // no hace falta seguir avisando que "falta programar la siguiente". El
+  // aviso de sesiones sin revisar se mantiene igual: seguir viendo qué
+  // registró, aunque ya no se le programe nada más, sigue teniendo sentido.
+  deAlta?: boolean;
 }): AlertaProgramacion[] {
   const alertas: AlertaProgramacion[] = [];
 
@@ -40,7 +46,7 @@ export function alertasCliente({
     });
   }
 
-  if (dias.length > 0 && semanaCreatedAt) {
+  if (!deAlta && dias.length > 0 && semanaCreatedAt) {
     const desde = semanaCreatedAt.slice(0, 10);
     const diasCompletados = new Set(
       sesiones.filter((s) => s.fecha >= desde && s.dia_plan_label).map((s) => s.dia_plan_label)

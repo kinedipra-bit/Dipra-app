@@ -6,14 +6,14 @@ import { ClientesListView } from "./ClientesListView";
 
 type ClienteFila = Pick<
   Cliente,
-  "id" | "nombre" | "iniciales" | "categoria" | "objetivo" | "semana_activa_id" | "remoto"
+  "id" | "nombre" | "iniciales" | "categoria" | "objetivo" | "semana_activa_id" | "remoto" | "de_alta"
 >;
 
 export default async function ClientesPage() {
   const supabase = await createClient();
   const { data: clientes } = await supabase
     .from("clients")
-    .select("id, nombre, iniciales, categoria, objetivo, semana_activa_id, remoto")
+    .select("id, nombre, iniciales, categoria, objetivo, semana_activa_id, remoto, de_alta")
     .order("nombre")
     .returns<ClienteFila[]>();
 
@@ -45,6 +45,7 @@ export default async function ClientesPage() {
       dias: semana?.dias ?? [],
       semanaCreatedAt: semana?.created_at,
       sesiones: sesionesCliente,
+      deAlta: c.de_alta,
     });
     if (alertas.length > 0) alertasPorCliente.set(c.id, alertas);
   });
