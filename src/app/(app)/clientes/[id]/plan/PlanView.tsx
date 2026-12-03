@@ -205,6 +205,14 @@ export function PlanView({
   const [plantillaElegidaId, setPlantillaElegidaId] = useState("");
   const [guardandoPlantilla, startGuardarPlantilla] = useTransition();
 
+  // Agrupado de semanas por mesociclo (para archivar los ciclos ya
+  // cumplidos): el mesociclo del último número creado queda siempre
+  // abierto; el resto arranca colapsado, pero se puede abrir de a varios a
+  // la vez (ej. para comparar 3 o 4 mesociclos juntos). `macrocicloFiltro`
+  // además permite mirar solo los mesociclos de un macrociclo puntual.
+  const [gruposAbiertos, setGruposAbiertos] = useState<Set<string>>(new Set());
+  const [macrocicloFiltro, setMacrocicloFiltro] = useState("");
+
   const semanaIdx = Math.max(
     0,
     semanas.findIndex((s) => s.id === semanaActivaId)
@@ -219,6 +227,48 @@ export function PlanView({
   const semanasParaComparar = semana
     ? [...semanas].filter((s) => s.id !== semana.id).sort((a, b) => b.numero - a.numero)
     : [];
+
+  // Mesociclos disponibles para filtrar por macrociclo — solo se muestra el
+  // selector si alguna semana ya tiene un macrociclo puesto.
+  const macrociclosDisponibles = Array.from(
+    new Set(semanas.map((s) => s.macrociclo).filter((m) => m))
+  ).sort();
+
+  // Semanas agrupadas por mesociclo (nombre exacto, igual criterio que
+  // semanaEnMesociclo más abajo), cada grupo ordenado por numero — así
+  // "Semana 1" vuelve a arrancar en cada mesociclo nuevo en vez de seguir
+  // contando para siempre.
+  const gruposMesociclo = (() => {
+    const mapa = new Map<string, PlanSemana[]>();
+    semanas.forEach((s) => {
+      const lista = mapa.get(s.mesociclo) ?? [];
+      lista.push(s);
+      mapa.set(s.mesociclo, lista);
+    });
+    return Array.from(mapa.entries())
+      .map(([mesociclo, lista]) => {
+        const ordenadas = [...lista].sort((a, b) => a.numero - b.numero);
+        return { mesociclo, macrociclo: ordenadas[0]?.macrociclo ?? "", semanas: ordenadas };
+      })
+      .sort((a, b) => a.semanas[0].numero - b.semanas[0].numero);
+  })();
+  const numeroMaxGlobal = semanas.length > 0 ? Math.max(...semanas.map((s) => s.numero)) : 0;
+  // El mesociclo del último número creado queda siempre abierto — los demás
+  // arrancan "archivados" (colapsados) y se abren a mano.
+  const mesocicloActualKey =
+    gruposMesociclo.find((g) => g.semanas.some((s) => s.numero === numeroMaxGlobal))?.mesociclo ?? "";
+  const gruposVisibles = macrocicloFiltro
+    ? gruposMesociclo.filter((g) => g.macrociclo === macrocicloFiltro)
+    : gruposMesociclo;
+
+  const toggleGrupoAbierto = (key: string) => {
+    setGruposAbiertos((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   function valorComparar(semanaId: string, diaLabel: string) {
     return `${semanaId}::${diaLabel}`;
@@ -272,6 +322,7 @@ export function PlanView({
     const id = crypto.randomUUID();
     const numero = semanas.length + 1;
     const mesociclo = semana?.mesociclo ?? "";
+    const macrociclo = semana?.macrociclo ?? "";
     const objetivo = semana?.objetivo ?? "";
     const duracion_semanas = semana?.duracion_semanas ?? 6;
     const dias: DiaPlan[] = semana
@@ -279,7 +330,7 @@ export function PlanView({
       : nuevosDias();
 
     startCrear(async () => {
-      const creada = await crearSemana(clienteId, { id, numero, mesociclo, objetivo, duracion_semanas, dias });
+      const creada = await crearSemana(clienteId, { id, numero, mesociclo, macrociclo, objetivo, duracion_semanas, dias });
       setSemanas((prev) => [...prev, creada]);
       setSemanaActivaId(creada.id);
       // crearSemana ya la activó server-side — se refleja acá también.
@@ -342,6 +393,9 @@ export function PlanView({
         id,
         numero,
         mesociclo: plantilla.mesociclo,
+        // La plantilla no guarda macrociclo (es contenido reusable, no un
+        // momento puntual del cliente) — se hereda de la semana activa.
+        macrociclo: semana?.macrociclo ?? "",
         objetivo: plantilla.objetivo,
         duracion_semanas: semana?.duracion_semanas ?? 6,
         dias,
@@ -402,6 +456,7 @@ export function PlanView({
     startGuardar(async () => {
       await guardarSemana(clienteId, semana.id, {
         mesociclo: semana.mesociclo,
+        macrociclo: semana.macrociclo,
         objetivo: semana.objetivo,
         duracion_semanas: semana.duracion_semanas,
         dias: semana.dias,
@@ -433,6 +488,7 @@ export function PlanView({
     startCompartir(async () => {
       await guardarSemana(clienteId, semana.id, {
         mesociclo: semana.mesociclo,
+        macrociclo: semana.macrociclo,
         objetivo: semana.objetivo,
         duracion_semanas: semana.duracion_semanas,
         dias: semana.dias,
@@ -705,38 +761,91 @@ export function PlanView({
 
       <div className="dp-surface dp-card-accent dp-border-brand rounded-2xl p-5 shadow-sm">
         <p className="dp-eyebrow dp-text-brand mb-1">Rutina semanal</p>
-        <div className="mb-3 flex flex-wrap items-center gap-1.5">
-          {semanas.map((s) => (
-            <div
-              key={s.id}
-              className={`flex items-center gap-0.5 rounded-lg ${s.id === semana.id ? "dp-bg-brand" : "dp-bg-faint"}`}
+
+        {macrociclosDisponibles.length > 0 && (
+          <div className="mb-2 flex items-center gap-2">
+            <span className="dp-muted text-xs">Macrociclo:</span>
+            <select
+              value={macrocicloFiltro}
+              onChange={(e) => setMacrocicloFiltro(e.target.value)}
+              className="rounded-lg border border-black/10 px-2 py-1 text-xs outline-none focus:dp-border-brand"
             >
-              <button
-                type="button"
-                onClick={() => seleccionarSemana(s.id)}
-                title={`${s.id === clienteVeSemanaId ? `Semana ${s.numero} — el cliente ve esta` : `Semana ${s.numero}`} · desde ${formatFechaSemana(s.created_at)}`}
-                className={`rounded-lg py-1 pl-2.5 text-xs font-medium transition-colors ${
-                  s.id === semana.id ? "text-white" : "dp-body"
-                } ${semanas.length > 1 ? "pr-1" : "pr-2.5"}`}
-              >
-                {s.id === clienteVeSemanaId && "👁 "}
-                Semana {s.numero}
-                {s.mesociclo && ` · ${s.mesociclo}`}
-                {s.objetivo && ` · ${s.objetivo}`}
-              </button>
-              {semanas.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => borrarSemana(s.id)}
-                  disabled={borrando}
-                  title="Eliminar semana"
-                  className={`pr-2 text-xs disabled:opacity-40 ${s.id === semana.id ? "text-white/70 hover:text-white" : "dp-muted hover:dp-alert"}`}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          ))}
+              <option value="">Todos</option>
+              {macrociclosDisponibles.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className="mb-3 flex flex-col gap-1.5">
+          {gruposVisibles.map((grupo) => {
+            const esActual = grupo.mesociclo === mesocicloActualKey;
+            const abierto = esActual || gruposAbiertos.has(grupo.mesociclo);
+            return (
+              <div key={grupo.mesociclo || "__sin-mesociclo"}>
+                {!esActual && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGrupoAbierto(grupo.mesociclo)}
+                    className="dp-muted mb-1 flex items-center gap-1 text-xs font-medium hover:dp-text-brand"
+                  >
+                    <span>{abierto ? "▾" : "▸"}</span>
+                    {grupo.macrociclo && `${grupo.macrociclo} · `}
+                    {grupo.mesociclo || "Sin mesociclo"}
+                    <span className="dp-muted font-normal">
+                      ({grupo.semanas.length} sem. archivadas{!abierto ? " — ver" : ""})
+                    </span>
+                  </button>
+                )}
+                {abierto && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {esActual && (grupo.macrociclo || grupo.mesociclo) && (
+                      <span className="dp-muted text-xs font-medium">
+                        {grupo.macrociclo && `${grupo.macrociclo} · `}
+                        {grupo.mesociclo || "Mesociclo actual"}:
+                      </span>
+                    )}
+                    {grupo.semanas.map((s, i) => (
+                      <div
+                        key={s.id}
+                        className={`flex items-center gap-0.5 rounded-lg ${s.id === semana.id ? "dp-bg-brand" : "dp-bg-faint"}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => seleccionarSemana(s.id)}
+                          title={`${s.id === clienteVeSemanaId ? `Semana ${i + 1} — el cliente ve esta` : `Semana ${i + 1}`} · desde ${formatFechaSemana(s.created_at)}`}
+                          className={`rounded-lg py-1 pl-2.5 text-xs font-medium transition-colors ${
+                            s.id === semana.id ? "text-white" : "dp-body"
+                          } ${semanas.length > 1 ? "pr-1" : "pr-2.5"}`}
+                        >
+                          {s.id === clienteVeSemanaId && "👁 "}
+                          Semana {i + 1}
+                          {s.objetivo && ` · ${s.objetivo}`}
+                        </button>
+                        {semanas.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => borrarSemana(s.id)}
+                            disabled={borrando}
+                            title="Eliminar semana"
+                            className={`pr-2 text-xs disabled:opacity-40 ${s.id === semana.id ? "text-white/70 hover:text-white" : "dp-muted hover:dp-alert"}`}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={crearNuevaSemana}
@@ -849,7 +958,13 @@ export function PlanView({
           </div>
         )}
 
-        <div className="mb-2 grid grid-cols-2 gap-4">
+        <div className="mb-2 grid grid-cols-3 gap-4">
+          <input
+            value={semana.macrociclo || ""}
+            onChange={(e) => updateSemana({ ...semana, macrociclo: e.target.value })}
+            placeholder="Macrociclo (ej. Pretemporada)"
+            className="rounded-lg border border-black/10 px-3 py-1.5 text-sm outline-none focus:dp-border-brand"
+          />
           <input
             value={semana.mesociclo || ""}
             onChange={(e) => updateSemana({ ...semana, mesociclo: e.target.value })}

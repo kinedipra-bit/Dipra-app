@@ -358,6 +358,9 @@ export interface PlanSemana {
   client_id: string;
   numero: number;
   mesociclo: string;
+  // Agrupa varios mesociclos bajo un nombre común (ej. "Pretemporada"),
+  // texto libre igual que mesociclo — "" si no se usa.
+  macrociclo: string;
   objetivo: string;
   // Duración sugerida del mesociclo en semanas (típico 5-8) — con esto se
   // calcula "semana X de Y" y el aviso de fin de ciclo en Plan.

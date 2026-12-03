@@ -68,6 +68,7 @@ export async function crearSemana(
     id: string;
     numero: number;
     mesociclo: string;
+    macrociclo: string;
     objetivo: string;
     duracion_semanas: number;
     dias: DiaPlan[];
@@ -82,6 +83,7 @@ export async function crearSemana(
       client_id: clienteId,
       numero: semana.numero,
       mesociclo: semana.mesociclo,
+      macrociclo: semana.macrociclo,
       objetivo: semana.objetivo,
       duracion_semanas: semana.duracion_semanas,
       dias: semana.dias,
@@ -169,7 +171,7 @@ export async function eliminarSemana(clienteId: string, semanaId: string) {
 export async function guardarSemana(
   clienteId: string,
   semanaId: string,
-  patch: { mesociclo: string; objetivo: string; duracion_semanas: number; dias: DiaPlan[] }
+  patch: { mesociclo: string; macrociclo: string; objetivo: string; duracion_semanas: number; dias: DiaPlan[] }
 ) {
   const supabase = await createClient();
   const { error } = await supabase
