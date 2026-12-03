@@ -264,13 +264,29 @@ export function SesionesClient({
   diasPlan,
   diasConfirmados,
   bibliotecaInicial,
+  mesociclo,
+  macrociclo,
+  semanaEnMesociclo,
+  duracionSemanas,
 }: {
   clienteId: string;
   sesionesIniciales: Sesion[];
   diasPlan: DiaPlan[];
   diasConfirmados: DiaEntrenamiento[];
   bibliotecaInicial: EjercicioBiblioteca[];
+  mesociclo: string;
+  macrociclo: string;
+  semanaEnMesociclo: number;
+  duracionSemanas: number;
 }) {
+  // Contexto de mesociclo/macrociclo de la semana activa — mismo criterio
+  // que Plan, para que el profesional sepa en qué ciclo está parado
+  // mientras registra o revisa una sesión sin tener que ir a mirar Plan.
+  const mesocicloTexto =
+    duracionSemanas > 0
+      ? `${macrociclo ? `${macrociclo} · ` : ""}${mesociclo || "Sin mesociclo"} — Semana ${semanaEnMesociclo} de ${duracionSemanas}`
+      : "";
+
   const [modo, setModo] = useState<"list" | "form">("list");
   const [draft, setDraft] = useState<NuevaSesionInput | null>(null);
   // Ejercicios que el profesional planifica acá mismo (no vienen de un día
@@ -641,6 +657,7 @@ export function SesionesClient({
           <div>
             <p className="dp-eyebrow dp-text-brand mb-0.5">Registro de sesión</p>
             <h3 className="dp-text-heading font-medium">Nueva sesión</h3>
+            {mesocicloTexto && <p className="dp-muted mt-0.5 text-xs">{mesocicloTexto}</p>}
           </div>
           <button type="button" onClick={cancelar} className="dp-muted text-sm hover:dp-text-brand">
             Cancelar
@@ -1041,6 +1058,9 @@ export function SesionesClient({
 
   return (
     <div className="flex flex-col gap-4">
+      {mesocicloTexto && (
+        <p className="dp-bg-faint dp-body w-fit rounded-xl px-3.5 py-2 text-xs font-medium">{mesocicloTexto}</p>
+      )}
       {diasConfirmados.length > 0 && (
         <div className="dp-bg-brand-soft rounded-xl px-3.5 py-2">
           <p className="dp-text-brand text-xs font-medium">
