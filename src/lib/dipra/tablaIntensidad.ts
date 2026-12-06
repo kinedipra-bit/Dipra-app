@@ -9,7 +9,7 @@
 // conteo fraccional: un ejercicio que trabaja un músculo de forma indirecta
 // cuenta como media serie para ese músculo (criterio manual del
 // profesional, no automatizado acá).
-import type { BloquePlan, CualidadFuerza, DiaPlan, EjercicioPlan, GrupoMuscular } from "./types";
+import type { BloquePlan, CualidadFuerza, DiaPlan, EjercicioPlan, GrupoMuscular, NivelPliometria } from "./types";
 
 export interface FilaIntensidad {
   reps: string;
@@ -112,6 +112,14 @@ export const PLIOMETRIA_NSCA: { nivel: string; contactos: string }[] = [
   { nivel: "Avanzado", contactos: "120-140" },
 ];
 
+// Parsea el rango de PLIOMETRIA_NSCA ("80-100") a números — el rango es POR
+// SESIÓN, no semanal (ver contactosPliometriaPorDia).
+function rangoContactosPorNivel(nivel: NivelPliometria): [number, number] {
+  const fila = PLIOMETRIA_NSCA.find((f) => f.nivel === nivel);
+  const [min, max] = (fila?.contactos ?? "0-0").split("-").map(Number);
+  return [min, max];
+}
+
 export const PLIOMETRIA_NOTAS: string[] = [
   "48 a 72h de recuperación entre sesiones del mismo segmento corporal — en la práctica, 1 a 3 sesiones por semana.",
   "Descanso entre series con relación trabajo:pausa de 1:5 a 1:10, priorizando la calidad de cada contacto.",
@@ -187,6 +195,21 @@ export interface ResumenCualidad {
   estado: "bajo" | "dentro" | "sobre";
 }
 
+// Patrones principales (NSCA: sentadilla, dominada/remo, peso muerto,
+// press banca, press militar) — hechos en 3-5 reps dentro de "Fuerza
+// General / Base" también construyen hipertrofia, así que suman además a
+// "Hipertrofia Funcional" (sin dejar de contar para su propio rango). Se
+// reconoce por el nombre del ejercicio porque la app no tiene un campo de
+// "patrón de movimiento" — puede no reconocer variantes con nombres raros.
+const RE_PATRON_PRINCIPAL =
+  /sentadilla|squat|dominada|pull[\s-]?up|remo|\brow\b|peso\s*muerto|deadlift|press\s*banca|bench|press\s*militar|military\s*press|\bohp\b|overhead\s*press/i;
+
+function esPatronPrincipalEn3a5(e: EjercicioPlan): boolean {
+  if (!RE_PATRON_PRINCIPAL.test(e.nombre)) return false;
+  const reps = Number(e.reps) || 0;
+  return reps >= 3 && reps <= 5;
+}
+
 // Suma los sets (campo `series`) de cada ejercicio de la semana que tenga
 // TANTO grupo muscular COMO cualidad efectivos (propios o heredados del
 // bloque) — un ejercicio a medio describir no debe sumar a la sugerencia.
@@ -196,15 +219,22 @@ export interface ResumenCualidad {
 // separadas (3-6 y 3-6), no "5 de hipertrofia" sumados.
 export function resumenSetsPorCualidad(dias: DiaPlan[]): ResumenCualidad[] {
   const totales = new Map<string, { grupoMuscular: GrupoMuscular; cualidad: CualidadFuerza; sets: number }>();
+  const sumar = (grupoMuscular: GrupoMuscular, cualidad: CualidadFuerza, sets: number) => {
+    const key = `${grupoMuscular}::${cualidad}`;
+    const entry = totales.get(key) ?? { grupoMuscular, cualidad, sets: 0 };
+    entry.sets += sets;
+    totales.set(key, entry);
+  };
   dias.forEach((dia) => {
     dia.bloques.forEach((b) => {
       b.exercises.forEach((e) => {
         const { grupoMuscular, cualidad } = etiquetaEfectiva(b, e);
         if (!cualidad || !grupoMuscular) return;
-        const key = `${grupoMuscular}::${cualidad}`;
-        const entry = totales.get(key) ?? { grupoMuscular, cualidad, sets: 0 };
-        entry.sets += Number(e.series) || 0;
-        totales.set(key, entry);
+        const sets = Number(e.series) || 0;
+        sumar(grupoMuscular, cualidad, sets);
+        if (cualidad === "Fuerza General / Base" && esPatronPrincipalEn3a5(e)) {
+          sumar(grupoMuscular, "Hipertrofia Funcional", sets);
+        }
       });
     });
   });
@@ -226,13 +256,12 @@ export function resumenSetsPorCualidad(dias: DiaPlan[]): ResumenCualidad[] {
   );
 }
 
-// Contactos semanales de pliometría. A diferencia del resto de cualidades,
-// la NSCA da el estándar en contactos por SESIÓN según nivel (ver
-// PLIOMETRIA_NSCA), no un rango semanal fijo — así que acá no se compara
-// contra un rango, solo se suma lo realmente programado en la semana
-// (reps × series, duplicando si el ejercicio es unilateral, igual criterio
-// que volumenEjercicio) para que el profesional lo cruce a ojo con la
-// referencia por sesión.
+// A diferencia del resto de cualidades, la NSCA da el estándar de
+// pliometría en contactos por SESIÓN según nivel (ver PLIOMETRIA_NSCA), no
+// un rango semanal — por eso contactosPliometriaPorDia compara cada DÍA por
+// separado contra el rango del nivel del cliente, en vez de un total
+// semanal (reps × series, duplicando si el ejercicio es unilateral, igual
+// criterio que volumenEjercicio).
 function contactosEjercicio(e: EjercicioPlan): number {
   const repsSeries = (e.repsSeries ?? []).map((r) => Number(r) || 0);
   const repsActivo = repsSeries.some((r) => r > 0);
@@ -262,6 +291,43 @@ export function contactosPliometriaSemana(dias: DiaPlan[]): number {
     });
   });
   return total;
+}
+
+export interface ContactosPliometriaDia {
+  diaLabel: string;
+  contactos: number;
+  // Solo si se pasa un nivel — null cuando el cliente todavía no tiene
+  // nivel de pliometría definido en su ficha (sin eso no hay con qué
+  // comparar, ver nivel_pliometria en types.ts).
+  estado: "bajo" | "dentro" | "sobre" | null;
+  rangoSugerido: [number, number] | null;
+}
+
+// Un día por fila (no un total semanal) porque el rango NSCA es por
+// SESIÓN — ver nota más arriba. Solo incluye días que de verdad tienen
+// pliometría programada.
+export function contactosPliometriaPorDia(dias: DiaPlan[], nivel: NivelPliometria | null): ContactosPliometriaDia[] {
+  const rango = nivel ? rangoContactosPorNivel(nivel) : null;
+  return dias
+    .map((dia) => {
+      let contactos = 0;
+      dia.bloques.forEach((b) => {
+        b.exercises.forEach((e) => {
+          const { cualidad } = etiquetaEfectiva(b, e);
+          if (cualidad !== "Pliometría") return;
+          contactos += contactosEjercicio(e);
+        });
+      });
+      const estado: ContactosPliometriaDia["estado"] = !rango
+        ? null
+        : contactos < rango[0]
+          ? "bajo"
+          : contactos > rango[1]
+            ? "sobre"
+            : "dentro";
+      return { diaLabel: dia.label, contactos, estado, rangoSugerido: rango };
+    })
+    .filter((d) => d.contactos > 0);
 }
 
 export interface AlertaDescanso {

@@ -29,6 +29,10 @@ export interface Cliente {
   // por su cuenta. No afecta el portal ni sus sesiones — puede seguir
   // registrándolas igual.
   de_alta: boolean;
+  // Nivel de pliometría (NSCA) — para comparar los contactos programados
+  // por sesión contra el rango sugerido de su nivel (ver PLIOMETRIA_NSCA
+  // en tablaIntensidad.ts). Null = todavía sin definir.
+  nivel_pliometria: NivelPliometria | null;
   // Objetivo/motivo de consulta/anamnesis — texto libre de Evaluación,
   // distinto de `objetivo` (más corto, orientado a la meta de entrenamiento).
   motivo_consulta: string;
@@ -335,6 +339,10 @@ export type CualidadFuerza =
   | "Potencia (Esfuerzo Único)"
   | "Resistencia a la Potencia"
   | "Pliometría";
+
+// NSCA: Principiante 80-100 contactos/sesión, Intermedio 100-120, Avanzado
+// 120-140 — ver PLIOMETRIA_NSCA en tablaIntensidad.ts.
+export type NivelPliometria = "Principiante" | "Intermedio" | "Avanzado";
 
 export interface BloquePlan {
   id: string;

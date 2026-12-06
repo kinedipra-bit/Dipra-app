@@ -87,6 +87,18 @@ export async function actualizarDeAlta(clienteId: string, valor: boolean) {
   revalidatePath("/");
 }
 
+// Nivel de pliometría (NSCA) — setting de programación, no un dato clínico
+// de la ficha, así que no está gateado por requireAdmin.
+export async function actualizarNivelPliometria(
+  clienteId: string,
+  valor: "Principiante" | "Intermedio" | "Avanzado" | null
+) {
+  const supabase = await createClient();
+  const { error } = await supabase.from("clients").update({ nivel_pliometria: valor }).eq("id", clienteId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/clientes/${clienteId}/plan`);
+}
+
 export async function updateClienteFicha(clienteId: string, patch: Record<string, unknown>) {
   await requireAdmin();
   const supabase = await createClient();
