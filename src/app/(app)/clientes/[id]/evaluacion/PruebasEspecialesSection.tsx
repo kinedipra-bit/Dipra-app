@@ -179,6 +179,13 @@ export function PruebasEspecialesSection({
                       </Fragment>
                     ))}
                   </div>
+                  <input
+                    value={it.hombro_comentario}
+                    onChange={(e) => setCampo(it.id, "hombro_comentario", e.target.value)}
+                    onBlur={(e) => guardarCampo(it.id, "hombro_comentario", e.target.value)}
+                    placeholder="Comentario (ej. Jobe izq. con rotación interna)"
+                    className="mt-1.5 w-full rounded-md border border-black/10 bg-white px-2 py-1 text-xs outline-none focus:dp-border-brand"
+                  />
                 </div>
 
                 <div>
