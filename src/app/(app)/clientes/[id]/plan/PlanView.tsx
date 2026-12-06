@@ -15,6 +15,7 @@ import type {
   GrupoMuscular,
   Cita,
   PlantillaRutina,
+  NivelPliometria,
 } from "@/lib/dipra/types";
 import {
   compartirSemana,
@@ -138,6 +139,7 @@ function limpiarComentariosCliente(dias: DiaPlan[]): DiaPlan[] {
 export function PlanView({
   clienteId,
   fms,
+  nivelPliometriaInicial,
   portalHabilitado,
   semanaActivaId: semanaActivaIdInicial,
   semanasIniciales,
@@ -148,6 +150,7 @@ export function PlanView({
 }: {
   clienteId: string;
   fms: FmsData | null | undefined;
+  nivelPliometriaInicial: NivelPliometria | null;
   // false = cliente que nunca usa el portal (entrena personalizado
   // presencial) — apaga los avisos de "sin compartir"/"el cliente ve otra
   // semana", que no tienen sentido para alguien a quien nunca se le
@@ -1392,7 +1395,12 @@ export function PlanView({
             </div>
           )}
 
-          <ResumenProgramacion dias={semana.dias} citas={citas} />
+          <ResumenProgramacion
+            dias={semana.dias}
+            citas={citas}
+            clienteId={clienteId}
+            nivelPliometriaInicial={nivelPliometriaInicial}
+          />
 
           <div className="flex flex-wrap items-center gap-3">
             <button
