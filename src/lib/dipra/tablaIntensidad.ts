@@ -88,6 +88,17 @@ export const TABLA_INTENSIDAD: Record<CualidadFuerza, FilaIntensidad> = {
     notaSetsSemana: "Principiante 80-100 · Intermedio 100-120 · Avanzado 120-140 contactos",
     descanso: "trabajo:pausa 1:5 a 1:10",
   },
+  // Ej. landmine rotation, cable woodchop, lanzamiento rotacional con
+  // medicine ball, Pallof press — explosivo/anti-rotación, sin 1RM de
+  // referencia. Igual que Potencia: se programa por calidad, no por
+  // volumen semanal, sin setsSemana a propósito.
+  "Fuerza Rotacional": {
+    reps: "3-6",
+    porcentaje1RM: "—",
+    seriesPorEjercicio: "3-5",
+    notaSetsSemana: "se programa por calidad, no por volumen",
+    descanso: "2-3 min",
+  },
 };
 
 export const CUALIDADES: CualidadFuerza[] = [
@@ -99,6 +110,7 @@ export const CUALIDADES: CualidadFuerza[] = [
   "Potencia (Esfuerzo Único)",
   "Resistencia a la Potencia",
   "Pliometría",
+  "Fuerza Rotacional",
 ];
 
 // Mismo detalle de PLIOMETRIA_NSCA/PLIOMETRIA_NOTAS, ahora también
@@ -167,6 +179,7 @@ const ALTA_DEMANDA_SNC: CualidadFuerza[] = [
   "Potencia (Esfuerzo Único)",
   "Resistencia a la Potencia",
   "Pliometría",
+  "Fuerza Rotacional",
 ];
 
 // Grupo muscular/cualidad "efectivos" de un ejercicio: lo que el ejercicio
