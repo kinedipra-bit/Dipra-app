@@ -338,7 +338,8 @@ export type CualidadFuerza =
   | "Resistencia a la Fuerza"
   | "Potencia (Esfuerzo Único)"
   | "Resistencia a la Potencia"
-  | "Pliometría";
+  | "Pliometría"
+  | "Fuerza Rotacional";
 
 // NSCA: Principiante 80-100 contactos/sesión, Intermedio 100-120, Avanzado
 // 120-140 — ver PLIOMETRIA_NSCA en tablaIntensidad.ts.
