@@ -34,6 +34,10 @@ export function ImportarRutinaExcelButton({
         const formData = new FormData();
         formData.set("archivo", archivo);
         const r = await importarRutinaDesdeExcel(clienteId, formData);
+        if (!r.ok) {
+          setError(r.error);
+          return;
+        }
         if (r.semanas.length === 0) return;
         onImportado(r.semanas, r.semanas[r.semanas.length - 1].id);
         setResultado(
@@ -43,8 +47,8 @@ export function ImportarRutinaExcelButton({
         );
         setArchivo(null);
         if (inputRef.current) inputRef.current.value = "";
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "No se pudo importar el archivo.");
+      } catch {
+        setError("No se pudo importar — revisá tu conexión y volvé a intentar.");
       }
     });
   };

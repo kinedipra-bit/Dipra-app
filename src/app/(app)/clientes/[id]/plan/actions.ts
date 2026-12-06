@@ -314,62 +314,76 @@ export async function guardarEnBiblioteca(nombre: string, link: string): Promise
 // "+ Nueva semana") — nunca se comparten solas, el profesional las revisa
 // en Plan y comparte cuando esté conforme. Sigue la numeración existente
 // del cliente (no reemplaza nada ya cargado).
+// Devuelve el error como dato (en vez de lanzarlo) porque Next.js oculta en
+// producción el mensaje real de cualquier excepción que cruce el límite de
+// una Server Action, reemplazándolo por un genérico "Minified React error
+// #441" que no dice nada — así el profesional se queda sin saber qué está
+// mal en su Excel (ej. el formato de la hoja no coincide, ver
+// parsearRutinaExcel). Devolviendo `{ ok: false, error }` el mensaje real
+// siempre llega al cliente.
 export async function importarRutinaDesdeExcel(
   clienteId: string,
   formData: FormData
-): Promise<{ semanas: PlanSemana[]; diasCreados: number; ejerciciosCreados: number }> {
-  const archivo = formData.get("archivo");
-  if (!(archivo instanceof File)) throw new Error("No se recibió ningún archivo.");
+): Promise<
+  | { ok: true; semanas: PlanSemana[]; diasCreados: number; ejerciciosCreados: number }
+  | { ok: false; error: string }
+> {
+  try {
+    const archivo = formData.get("archivo");
+    if (!(archivo instanceof File)) return { ok: false, error: "No se recibió ningún archivo." };
 
-  const buffer = Buffer.from(await archivo.arrayBuffer());
-  const resultado = await parsearRutinaExcel(buffer);
+    const buffer = Buffer.from(await archivo.arrayBuffer());
+    const resultado = await parsearRutinaExcel(buffer);
 
-  const supabase = await createClient();
-  const { data: existentes, error: errorLectura } = await supabase
-    .from("plan_semanas")
-    .select("numero")
-    .eq("client_id", clienteId)
-    .order("numero", { ascending: false })
-    .limit(1)
-    .returns<{ numero: number }[]>();
-  if (errorLectura) throw new Error(errorLectura.message);
-  const numeroBase = existentes?.[0]?.numero ?? 0;
+    const supabase = await createClient();
+    const { data: existentes, error: errorLectura } = await supabase
+      .from("plan_semanas")
+      .select("numero")
+      .eq("client_id", clienteId)
+      .order("numero", { ascending: false })
+      .limit(1)
+      .returns<{ numero: number }[]>();
+    if (errorLectura) return { ok: false, error: errorLectura.message };
+    const numeroBase = existentes?.[0]?.numero ?? 0;
 
-  const filas = resultado.semanas.map((s, i) => ({
-    id: crypto.randomUUID(),
-    client_id: clienteId,
-    numero: numeroBase + i + 1,
-    mesociclo: resultado.mesociclo,
-    objetivo: resultado.objetivo,
-    duracion_semanas: resultado.semanas.length,
-    dias: s.dias as unknown as DiaPlan[],
-    cambios_sin_compartir: true,
-  }));
+    const filas = resultado.semanas.map((s, i) => ({
+      id: crypto.randomUUID(),
+      client_id: clienteId,
+      numero: numeroBase + i + 1,
+      mesociclo: resultado.mesociclo,
+      objetivo: resultado.objetivo,
+      duracion_semanas: resultado.semanas.length,
+      dias: s.dias as unknown as DiaPlan[],
+      cambios_sin_compartir: true,
+    }));
 
-  const { data: creadas, error } = await supabase
-    .from("plan_semanas")
-    .insert(filas)
-    .select("*")
-    .returns<PlanSemana[]>();
-  if (error) throw new Error(error.message);
+    const { data: creadas, error } = await supabase
+      .from("plan_semanas")
+      .insert(filas)
+      .select("*")
+      .returns<PlanSemana[]>();
+    if (error) return { ok: false, error: error.message };
 
-  const ultima = creadas?.[creadas.length - 1];
-  if (ultima) {
-    const { error: errorActiva } = await supabase
-      .from("clients")
-      .update({ semana_activa_id: ultima.id })
-      .eq("id", clienteId);
-    if (errorActiva) throw new Error(errorActiva.message);
+    const ultima = creadas?.[creadas.length - 1];
+    if (ultima) {
+      const { error: errorActiva } = await supabase
+        .from("clients")
+        .update({ semana_activa_id: ultima.id })
+        .eq("id", clienteId);
+      if (errorActiva) return { ok: false, error: errorActiva.message };
+    }
+
+    revalidatePath(`/clientes/${clienteId}/plan`);
+    revalidatePath(`/clientes/${clienteId}/sesiones`);
+    revalidarInicio();
+
+    const diasCreados = filas.reduce((sum, f) => sum + f.dias.length, 0);
+    const ejerciciosCreados = filas.reduce(
+      (sum, f) => sum + f.dias.reduce((s2, d) => s2 + d.bloques.reduce((s3, b) => s3 + b.exercises.length, 0), 0),
+      0
+    );
+    return { ok: true, semanas: creadas ?? [], diasCreados, ejerciciosCreados };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "No se pudo importar el archivo." };
   }
-
-  revalidatePath(`/clientes/${clienteId}/plan`);
-  revalidatePath(`/clientes/${clienteId}/sesiones`);
-  revalidarInicio();
-
-  const diasCreados = filas.reduce((sum, f) => sum + f.dias.length, 0);
-  const ejerciciosCreados = filas.reduce(
-    (sum, f) => sum + f.dias.reduce((s2, d) => s2 + d.bloques.reduce((s3, b) => s3 + b.exercises.length, 0), 0),
-    0
-  );
-  return { semanas: creadas ?? [], diasCreados, ejerciciosCreados };
 }
