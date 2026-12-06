@@ -1,17 +1,21 @@
 import ExcelJS from "exceljs";
 import type { BloquePlan, DiaPlan, EjercicioPlan } from "./types";
 
-// Lee una planilla de rutina armada con el formato que ya usa Nicolás
-// (hoja "Plani <año>", columnas EJERCICIO/REP/SER/KG/RPE/TUT/DESC./PR/NOTA
-// repetidas una vez por día, días repetidos una vez por semana) y la
-// convierte a las mismas semanas/días/bloques/ejercicios que arma la app a
-// mano — para no tener que transcribir rutina por ejercicio al migrar un
-// cliente que ya tenía su plan en Excel.
+// Lee una planilla de rutina armada con el formato que ya usa Nicolás (hoja
+// con "Plani" en el nombre — ej. "PLANIFICACIÓN") y la convierte a las
+// mismas semanas/días/bloques/ejercicios que arma la app a mano — para no
+// tener que transcribir rutina por ejercicio al migrar un cliente que ya
+// tenía su plan en Excel.
 //
 // El parseo es por CONTENIDO (qué dice cada celda), no por posición fija de
 // fila/columna — así sigue funcionando aunque un cliente tenga más o menos
 // bloques, días o semanas que otro, mientras respete el mismo esquema de
-// columnas por día.
+// columnas por día: una columna "N°:" + el nombre del ejercicio (combinada)
+// + SERIES + REPS + PESO + dos columnas finales que son "Indicaciones:"
+// (combinadas en una) en bloques de calentamiento, o "RPE:"/"RIR:" por
+// separado en bloques de fuerza. Cada ejercicio de un bloque de fuerza tiene
+// además una fila de "lo realizado" (relleno amarillo, ignorada acá — Plan
+// es lo planificado, no la sesión real) y una fila de Tempo/Descanso.
 
 export interface RutinaExcelResultado {
   objetivo: string;
@@ -19,15 +23,17 @@ export interface RutinaExcelResultado {
   semanas: { numero: number; dias: DiaPlan[] }[];
 }
 
-const RE_SEMANA = /PLANIFICACI[ÓO]N\s*·\s*SEMANA\s*(\d+)/i;
+// Antes el título era "DIPRA · PLANIFICACIÓN · SEMANA N"; la planilla 2027
+// lo simplificó a solo "SEMANA N" — se aceptan ambas variantes.
+const RE_SEMANA = /(?:PLANIFICACI[ÓO]N\s*[·.\-:]?\s*)?SEMANA\s*(\d+)/i;
 const RE_DIA = /^D[ÍI]A\s*(\d+)\s*(?:[·.:-]\s*(.*))?$/i;
 
 // Las celdas combinadas en ExcelJS "espejan" el valor de la celda maestra
 // (arriba-izquierda) en TODAS las celdas que tapa — leer cualquiera de esas
 // celdas devuelve el mismo texto del título, no un valor vacío. Sin esto,
-// una fila de título de bloque (combinada de B a G, por ejemplo) parece
-// tener "contenido" en las columnas de REP/SER/KG/etc., y se confunde con
-// una fila de ejercicio real.
+// una fila de título de bloque (combinada de B a K, por ejemplo) parece
+// tener "contenido" en las columnas de SERIES/REPS/PESO/etc., y se confunde
+// con una fila de ejercicio real.
 function celdasEsclavas(ws: ExcelJS.Worksheet): Set<string> {
   const esclavas = new Set<string>();
   const rangos = (ws.model.merges ?? []) as string[];
@@ -73,32 +79,40 @@ function numeroCelda(texto: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-// Separa "8/8/8" en [8,8,8] (peso o reps distintos por serie) — null si no
-// tiene ese formato, para no confundir con un número normal.
+// Separa "8/8/8" o "8-8-8" en [8,8,8] (peso o reps distintos por serie) —
+// null si no tiene ese formato, para no confundir con un número normal. La
+// planilla vieja usaba "/" como separador; la 2027 pasó a usar "-".
 function listaPorSerie(texto: string): number[] | null {
-  if (!texto.includes("/")) return null;
-  const partes = texto.split("/").map((p) => numeroCelda(p));
-  if (partes.some((p) => p === null)) return null;
+  const sep = texto.includes("/") ? "/" : texto.includes("-") ? "-" : null;
+  if (!sep) return null;
+  const partes = texto.split(sep).map((p) => numeroCelda(p));
+  if (partes.length < 2 || partes.some((p) => p === null)) return null;
   return partes as number[];
 }
 
-// Columna REP: número normal, "5 c/l" (unilateral), "8/8/8" (por serie), o
-// "30''"/"30 seg" (tiempo en vez de reps).
+// "c/l" (cada lado) era la marca de unilateral; la planilla 2027 usa "pl"
+// (por lado) — se aceptan las dos.
+function esUnilateral(texto: string): boolean {
+  return /c\s*\/?\s*l\b/i.test(texto) || /\bpl\b/i.test(texto);
+}
+
+// Columna REPS: número normal, "5 c/l"/"5 pl" (unilateral), "8/8/8" o
+// "8-8-8" (por serie), o "30''"/"30 seg"/"30\"" (tiempo en vez de reps).
 function parsearRep(texto: string): { reps: number; repsSeries?: number[]; unilateral: boolean; tiempoSerie?: string } {
   if (!texto || texto === "—") return { reps: 0, unilateral: false };
-  const esTiempo = /\d\s*(''|"|seg|s\b)/i.test(texto) && !texto.includes("/") && !/c\s*\/?\s*l/i.test(texto);
+  const unilateral = esUnilateral(texto);
+  const esTiempo = /\d\s*(''|"|seg|s\b)/i.test(texto) && !texto.includes("/") && !unilateral;
   if (esTiempo) {
     return { reps: numeroCelda(texto) ?? 0, unilateral: false, tiempoSerie: texto };
   }
-  const unilateral = /c\s*\/?\s*l\b/i.test(texto);
   const porSerie = listaPorSerie(texto);
   if (porSerie) return { reps: porSerie[0] ?? 0, repsSeries: porSerie, unilateral };
   return { reps: numeroCelda(texto) ?? 0, unilateral };
 }
 
-// Columna KG: número normal, "7,5 c/l" (peso c/u — cada implemento),
+// Columna PESO: número normal, "7,5 c/l" (peso c/u — cada implemento),
 // "corporal"/"corp" (peso corporal), "banda ..." (banda elástica), o
-// "30/40/40/40" (peso distinto por serie).
+// "30/40/40/40" o "30-40-40-40" (peso distinto por serie).
 function parsearKg(texto: string): {
   kg: number;
   pesosSeries?: number[];
@@ -120,10 +134,27 @@ function celda(ws: ExcelJS.Worksheet, esclavas: Set<string>, row: number, col: n
   return textoCelda(ws.getCell(row, col).value);
 }
 
-function valoresFila(ws: ExcelJS.Worksheet, esclavas: Set<string>, row: number, colInicio: number): string[] {
-  const vals: string[] = [];
-  for (let i = 0; i < 9; i++) vals.push(celda(ws, esclavas, row, colInicio + i));
-  return vals;
+// Busca una etiqueta (ej. "Objetivo principal") en una hoja y devuelve lo
+// que hay una fila más abajo, en la misma columna — mismo patrón que usa
+// la hoja "MI PLAN" para todos sus datos (fila de etiquetas, fila de
+// valores debajo). Acotado a un rango razonable de filas/columnas.
+function buscarValorBajoEtiqueta(ws: ExcelJS.Worksheet, esclavas: Set<string>, etiqueta: RegExp): string {
+  const maxRow = Math.min(ws.rowCount || 0, 60);
+  const maxCol = Math.min(ws.columnCount || 0, 20);
+  for (let r = 1; r <= maxRow; r++) {
+    for (let c = 1; c <= maxCol; c++) {
+      if (etiqueta.test(celda(ws, esclavas, r, c))) {
+        return celda(ws, esclavas, r + 1, c);
+      }
+    }
+  }
+  return "";
+}
+
+// Agrega texto a la nota de un ejercicio sin pisar lo que ya tenía.
+function agregarNota(ej: EjercicioPlan, texto: string) {
+  if (!texto) return;
+  ej.notaReps = ej.notaReps ? `${ej.notaReps} · ${texto}` : texto;
 }
 
 function parsearDia(
@@ -131,59 +162,111 @@ function parsearDia(
   esclavas: Set<string>,
   row: number,
   colInicio: number,
+  filaHasta: number,
   label: string,
   foco: string
 ): DiaPlan {
   const bloques: BloquePlan[] = [];
   let bloqueActual: BloquePlan | null = null;
+  let ultimoEjercicio: EjercicioPlan | null = null;
+  // Si el encabezado de columnas del bloque actual dice "RPE:"/"RIR:" (dos
+  // columnas separadas, bloques de fuerza) en vez de "Indicaciones:"
+  // (combinada en una sola, bloques de calentamiento/pliometría) — define a
+  // qué campo va offset 8/9 de cada ejercicio de este bloque.
+  let bloqueEsFuerza = false;
 
   const cerrarBloque = () => {
     if (bloqueActual && bloqueActual.exercises.length > 0) bloques.push(bloqueActual);
     bloqueActual = null;
   };
 
-  for (let r = row + 1; r <= row + 400; r++) {
-    const vals = valoresFila(ws, esclavas, r, colInicio);
-    const [nombre, rep, ser, kg, rpe, tut, desc, pr, nota] = vals;
-    const restoVacio = !rep && !ser && !kg && !rpe && !tut && !desc && !pr && !nota;
+  for (let r = row + 1; r <= filaHasta; r++) {
+    // offset 0 = "N°:" o el número del ejercicio, o el título del bloque
+    // (combinado a lo ancho de todo el día). offset 1 = nombre del
+    // ejercicio (combinado 4 columnas) o "Comentarios:"/"EJERCICIO:".
+    // offset 5/6/7 = SERIES/REPS/PESO. offset 8/9 = "Indicaciones:"
+    // (combinadas en una sola) en bloques de calentamiento, o RPE/RIR por
+    // separado en bloques de fuerza.
+    const numero = celda(ws, esclavas, r, colInicio);
+    const nombre = celda(ws, esclavas, r, colInicio + 1);
+    const series = celda(ws, esclavas, r, colInicio + 5);
+    const reps = celda(ws, esclavas, r, colInicio + 6);
+    const peso = celda(ws, esclavas, r, colInicio + 7);
+    const extra1 = celda(ws, esclavas, r, colInicio + 8);
+    const extra2 = celda(ws, esclavas, r, colInicio + 9);
 
-    if (!nombre && restoVacio) continue; // fila en blanco
+    const restoVacio = !series && !reps && !peso && !extra1 && !extra2;
 
-    if (/^VOLUMEN TOTAL DE LA SESI[ÓO]N/i.test(nombre) || /^COMENTARIOS POST SESI[ÓO]N/i.test(nombre)) {
-      cerrarBloque();
-      break; // fin del día
+    if (!numero && !nombre && restoVacio) continue; // fila en blanco
+
+    if (/^N°/.test(numero) || nombre.toUpperCase() === "EJERCICIO:" || nombre.toUpperCase() === "EJERCICIO") {
+      bloqueEsFuerza = /^RPE/i.test(extra1);
+      continue; // encabezado de columnas del bloque
     }
-    if (/^VOLUMEN TOTAL DEL BLOQUE/i.test(nombre)) {
+
+    if (numero && !nombre && restoVacio) {
+      // Título de bloque nuevo (ej. "Calentamiento - Movilidad", "Bloque 1
+      // - Fuerza - Hipertrofia") — combinado a lo ancho de todo el día, así
+      // que solo tiene contenido en offset 0.
       cerrarBloque();
+      bloqueActual = { id: crypto.randomUUID(), title: numero, exercises: [] };
+      bloqueEsFuerza = false;
       continue;
     }
-    if (nombre.toUpperCase() === "EJERCICIO") {
-      continue; // encabezado de columnas (real, o la celda combinada suelta)
-    }
-    if (nombre && restoVacio) {
-      // Título de bloque nuevo.
-      cerrarBloque();
-      bloqueActual = { id: crypto.randomUUID(), title: nombre, exercises: [] };
+
+    if (/^Comentarios:?$/i.test(nombre)) {
+      // El comentario libre del ejercicio anterior queda tipeado en la
+      // columna SERIES de esta fila (ej. "Hice opción B").
+      if (ultimoEjercicio) agregarNota(ultimoEjercicio, series);
       continue;
     }
-    if (!nombre) continue; // fila con datos sueltos sin nombre de ejercicio, no se puede importar
 
-    // Fila de ejercicio.
+    if (/^Tempo:?$/i.test(series)) {
+      // Fila de Tempo/Descanso del ejercicio anterior — reps=tempo,
+      // peso="Descanso:", extra1=valor del descanso. Si el nombre trae
+      // además "*Opción B: ..." (ejercicio alternativo usado), se agrega
+      // como nota aparte.
+      if (nombre.startsWith("*") && ultimoEjercicio) agregarNota(ultimoEjercicio, nombre.replace(/^\*/, "").trim());
+      if (ultimoEjercicio) {
+        if (reps) ultimoEjercicio.tut = reps;
+        if (extra1) ultimoEjercicio.descanso = extra1;
+      }
+      continue;
+    }
+
+    if (nombre.startsWith("*")) {
+      // "*Opción B: ..." suelto (sin ir pegado a la fila de Tempo).
+      if (ultimoEjercicio) agregarNota(ultimoEjercicio, nombre.replace(/^\*/, "").trim());
+      continue;
+    }
+
+    if (!numero || !nombre) {
+      // Sin número Y nombre de ejercicio al mismo tiempo, pero con algo en
+      // SERIES/REPS/PESO: es la fila de "lo realizado" (relleno amarillo)
+      // del ejercicio anterior — Plan es lo planificado, no la sesión
+      // real, así que se ignora.
+      continue;
+    }
+
+    // Fila de ejercicio (lo planificado).
     if (!bloqueActual) bloqueActual = { id: crypto.randomUUID(), title: "Bloque", exercises: [] };
-    const repInfo = parsearRep(rep);
-    const kgInfo = parsearKg(kg);
-    const notas = [nota, pr && pr !== "—" && pr !== "0" ? `PR ref: ${pr}` : ""].filter(Boolean).join(" · ");
+    const repInfo = parsearRep(reps);
+    const kgInfo = parsearKg(peso);
+    const rpe = bloqueEsFuerza ? extra1 : "";
+    const rir = bloqueEsFuerza ? extra2 : "";
+    const indicaciones = !bloqueEsFuerza ? [extra1, extra2].filter(Boolean).join(" ") : "";
+
     const ejercicio: EjercicioPlan = {
       id: crypto.randomUUID(),
       nombre,
-      series: numeroCelda(ser) ?? 1,
+      series: numeroCelda(series) ?? 1,
       reps: repInfo.reps,
       kg: kgInfo.kg,
       link: "",
       rpe: rpe === "—" ? "" : rpe,
-      rir: "",
-      tut: tut === "—" ? "" : tut,
-      descanso: desc === "—" ? "" : desc,
+      rir: rir === "—" ? "" : rir,
+      tut: "",
+      descanso: "",
       comentarioCliente: "",
       unilateral: repInfo.unilateral || undefined,
       pesoCadaUno: kgInfo.pesoCadaUno || undefined,
@@ -191,9 +274,10 @@ function parsearDia(
       ...(kgInfo.pesosSeries ? { pesosSeries: kgInfo.pesosSeries } : {}),
       ...(repInfo.tiempoSerie ? { tiempoSerie: repInfo.tiempoSerie, cargaTipo: "tiempo" as const } : {}),
       ...(kgInfo.cargaTipo ? { cargaTipo: kgInfo.cargaTipo, tipoCarga: kgInfo.tipoCarga } : {}),
-      ...(notas ? { notaReps: notas } : {}),
+      ...(indicaciones ? { notaReps: indicaciones } : {}),
     };
     bloqueActual.exercises.push(ejercicio);
+    ultimoEjercicio = ejercicio;
   }
   cerrarBloque();
 
@@ -207,8 +291,21 @@ export async function parsearRutinaExcel(buffer: Buffer): Promise<RutinaExcelRes
   if (!ws) throw new Error('No encontré una hoja con "Plani" en el nombre dentro de este Excel.');
 
   const esclavas = celdasEsclavas(ws);
-  const objetivo = celda(ws, esclavas, 2, 3);
-  const mesociclo = celda(ws, esclavas, 4, 3) || "Importado desde Excel";
+
+  // Objetivo/mesociclo: en la planilla 2027 se mudaron a la hoja "MI PLAN"
+  // ("Objetivo principal", fila de etiqueta + valor debajo) — si no existe
+  // esa hoja (formato viejo), se cae a las celdas fijas de siempre.
+  const wsMiPlan = wb.worksheets.find((s) => /mi\s*plan/i.test(s.name));
+  let objetivo = "";
+  let mesociclo = "";
+  if (wsMiPlan) {
+    const esclavasMiPlan = celdasEsclavas(wsMiPlan);
+    objetivo = buscarValorBajoEtiqueta(wsMiPlan, esclavasMiPlan, /objetivo principal/i);
+  } else {
+    objetivo = celda(ws, esclavas, 2, 3);
+    mesociclo = celda(ws, esclavas, 4, 3);
+  }
+  mesociclo = mesociclo || "Importado desde Excel";
 
   // `actualRowCount`/`actualColumnCount` pueden quedar desactualizados
   // (el `<dimension>` guardado en el XML no siempre refleja el contenido
@@ -224,9 +321,8 @@ export async function parsearRutinaExcel(buffer: Buffer): Promise<RutinaExcelRes
     });
   });
 
-  // Encuentra las filas "DIPRA · PLANIFICACIÓN · SEMANA N" — cada una marca
-  // el inicio de una semana; el fin es la siguiente (o el final de la
-  // hoja).
+  // Encuentra las filas "SEMANA N" — cada una marca el inicio de una
+  // semana; el fin es la siguiente (o el final de la hoja).
   const filasSemana: { row: number; numero: number }[] = [];
   for (let r = 1; r <= maxRow; r++) {
     const m = celda(ws, esclavas, r, 2).match(RE_SEMANA);
@@ -240,27 +336,21 @@ export async function parsearRutinaExcel(buffer: Buffer): Promise<RutinaExcelRes
 
   filasSemana.forEach((semana, i) => {
     const filaHasta = (filasSemana[i + 1]?.row ?? maxRow + 1) - 1;
-    // Dentro del rango de filas de esta semana, busca cada "DÍA N · foco" y
-    // en qué columna empieza su bloque de 9 columnas. Una vez encontrado un
-    // día en una columna, se saltan las siguientes 8 (el ancho del bloque)
-    // para no volver a matchear la misma celda combinada.
+    // Dentro del rango de filas de esta semana, busca cada "DÍA N" y en qué
+    // columna empieza su bloque — las celdas combinadas ya se leen vacías
+    // en las columnas que tapan (ver celdasEsclavas), así que alcanza con
+    // recorrer columna por columna sin asumir un ancho fijo de bloque.
     const diasEncontrados: { row: number; col: number; numero: number; foco: string }[] = [];
     for (let r = semana.row; r <= filaHasta; r++) {
-      let c = 2;
-      while (c <= maxCol) {
+      for (let c = 2; c <= maxCol; c++) {
         const m = celda(ws, esclavas, r, c).match(RE_DIA);
-        if (m) {
-          diasEncontrados.push({ row: r, col: c, numero: Number(m[1]), foco: (m[2] || "").trim() });
-          c += 9;
-        } else {
-          c += 1;
-        }
+        if (m) diasEncontrados.push({ row: r, col: c, numero: Number(m[1]), foco: (m[2] || "").trim() });
       }
       if (diasEncontrados.length > 0) break; // ya encontramos la fila de títulos de día
     }
 
     const dias = diasEncontrados.map((d) =>
-      parsearDia(ws, esclavas, d.row, d.col, `Día ${d.numero}`, d.foco)
+      parsearDia(ws, esclavas, d.row, d.col, filaHasta, `Día ${d.numero}`, d.foco)
     );
     semanas.push({ numero: semana.numero, dias });
   });
