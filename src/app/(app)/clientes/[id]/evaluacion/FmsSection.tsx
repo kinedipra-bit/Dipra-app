@@ -431,7 +431,20 @@ export function FmsSection({
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-3">
+            <div className="mt-4">
+              <label className="dp-muted text-[10px] font-medium uppercase tracking-wide">
+                Comentario (observaciones generales, compensaciones, pruebas extra)
+              </label>
+              <textarea
+                rows={3}
+                value={fms.comentario ?? ""}
+                onChange={(e) => setFms((prev) => ({ ...prev, comentario: e.target.value }))}
+                placeholder="Ej. Estocada 3, pero la saca casi en su totalidad con tobillo y cadera, el tronco le cuesta por restricción dorsal — probar lunge con arm overhead para corroborar."
+                className="mt-0.5 w-full rounded-md border border-black/10 bg-white px-2 py-1.5 text-xs outline-none focus:dp-border-brand"
+              />
+            </div>
+
+            <div className="mt-3 flex items-center gap-3">
               <button
                 type="button"
                 onClick={guardar}
