@@ -181,6 +181,10 @@ export interface FmsData {
   toeTouch?: string | number;
   clearingMuneca?: { der: boolean; izq: boolean };
   seguimientoPropio?: Record<string, string>;
+  // Comentario libre de la evaluación completa — para observaciones que no
+  // son de un movimiento puntual (ej. compensaciones, pruebas extra hechas
+  // para corroborar un hallazgo).
+  comentario?: string;
 }
 
 // Los clearing tests (tobillo, hombro, extensión, flexión, muñeca) se

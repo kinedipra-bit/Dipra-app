@@ -14,6 +14,29 @@ import type {
   PruebaEspecialEntry,
 } from "@/lib/dipra/types";
 
+// Todos los positivos del último registro de pruebas especiales, en vez de
+// un aviso genérico de "algún test dio positivo" — así se ve de entrada
+// cuáles exactamente, sin tener que abrir Evaluación.
+function positivosPruebaEspecial(p: PruebaEspecialEntry): string[] {
+  const out: string[] = [];
+  const add = (cond: boolean, label: string) => {
+    if (cond) out.push(label);
+  };
+  add(p.hombro_arco_doloroso_der, "Arco doloroso (der)");
+  add(p.hombro_arco_doloroso_izq, "Arco doloroso (izq)");
+  add(p.neer_der, "Neer (der)");
+  add(p.neer_izq, "Neer (izq)");
+  add(p.jobe_der, "Jobe (der)");
+  add(p.jobe_izq, "Jobe (izq)");
+  add(p.hawkins_der, "Hawkins (der)");
+  add(p.hawkins_izq, "Hawkins (izq)");
+  add(p.aslr_pie_der, "ASLR de pie (der)");
+  add(p.aslr_pie_izq, "ASLR de pie (izq)");
+  add(p.rotacion_toracica_dolor_der, "Rotación torácica c/dolor (der)");
+  add(p.rotacion_toracica_dolor_izq, "Rotación torácica c/dolor (izq)");
+  return out;
+}
+
 function fmtFecha(f: string | null | undefined) {
   if (!f) return null;
   const d = new Date(f + "T00:00:00");
@@ -206,19 +229,19 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
         ) : (
           <>
             <p className="dp-muted font-mono text-[11px]">{fmtFecha(pruebaEspecial.fecha)}</p>
-            <p className="dp-body text-xs">
-              {pruebaEspecial.tobillo_der_color || pruebaEspecial.tobillo_izq_color
-                ? `Tobillo: ${pruebaEspecial.tobillo_der_color ?? "—"} / ${pruebaEspecial.tobillo_izq_color ?? "—"}`
-                : null}
-              {(pruebaEspecial.neer_der ||
-                pruebaEspecial.neer_izq ||
-                pruebaEspecial.jobe_der ||
-                pruebaEspecial.jobe_izq ||
-                pruebaEspecial.hawkins_der ||
-                pruebaEspecial.hawkins_izq) && (
-                <span className="dp-alert"> · algún test de hombro dio positivo</span>
-              )}
-            </p>
+            {(pruebaEspecial.tobillo_der_color || pruebaEspecial.tobillo_izq_color) && (
+              <p className="dp-body text-xs">
+                Tobillo: {pruebaEspecial.tobillo_der_color ?? "—"} / {pruebaEspecial.tobillo_izq_color ?? "—"}
+              </p>
+            )}
+            {(() => {
+              const positivos = positivosPruebaEspecial(pruebaEspecial);
+              return positivos.length > 0 ? (
+                <p className="dp-alert text-xs">⚠ Positivo: {positivos.join(" · ")}</p>
+              ) : (
+                <p className="dp-muted text-xs">Sin hallazgos positivos en el último registro.</p>
+              );
+            })()}
           </>
         )}
       </Card>

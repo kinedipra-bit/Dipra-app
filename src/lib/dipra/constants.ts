@@ -191,6 +191,7 @@ export function emptyFms() {
     toeTouch: "",
     clearingMuneca: { der: false, izq: false },
     seguimientoPropio: {} as Record<string, string>,
+    comentario: "",
   };
 }
 
