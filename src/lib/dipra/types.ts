@@ -211,6 +211,7 @@ export interface PruebaEspecialEntry {
   jobe_izq: boolean;
   hawkins_der: boolean;
   hawkins_izq: boolean;
+  hombro_comentario: string;
   // ASLR de pie / en punta de pies — positivo/negativo + comentario libre
   // (no es un test estándar con una sola medida).
   aslr_pie_der: boolean;
