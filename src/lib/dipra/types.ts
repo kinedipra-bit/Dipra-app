@@ -413,10 +413,18 @@ export interface PlanKine {
   // actividad") — independiente del mecanismo de compartir de `dias`, se ve
   // de inmediato en el portal.
   indicaciones_texto: string;
-  indicaciones_pdf_path: string | null;
-  indicaciones_pdf_nombre: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// PDFs de indicaciones del cliente (ej. informe médico, indicaciones
+// post-operatorias) — uno o varios, independiente de PlanKine.
+export interface IndicacionPdfEntry {
+  id: string;
+  client_id: string;
+  path: string;
+  nombre: string;
+  created_at: string;
 }
 
 export interface EjercicioSesion {

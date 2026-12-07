@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { CheckinDiario, EjercicioBiblioteca, TareaCheckin } from "@/lib/dipra/types";
+import type { CheckinDiario, EjercicioBiblioteca, IndicacionPdfEntry, TareaCheckin } from "@/lib/dipra/types";
 import { obtenerOCrearPlanKine } from "./actions";
 import { KinePlanView } from "./KinePlanView";
 
@@ -14,7 +14,7 @@ export default async function TareasPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const supabase = await createClient();
 
-  const [plan, { data: cliente }, { data: biblioteca }, { data: checkins }, { data: checkinsDiarios }] =
+  const [plan, { data: cliente }, { data: biblioteca }, { data: checkins }, { data: checkinsDiarios }, { data: indicacionesPdfs }] =
     await Promise.all([
       obtenerOCrearPlanKine(id),
       supabase.from("clients").select("portal_habilitado").eq("id", id).single<{ portal_habilitado: boolean }>(),
@@ -33,13 +33,20 @@ export default async function TareasPage({ params }: { params: Promise<{ id: str
         .gte("fecha", hace30Dias())
         .order("fecha", { ascending: false })
         .returns<CheckinDiario[]>(),
+      supabase
+        .from("client_indicaciones_pdfs")
+        .select("*")
+        .eq("client_id", id)
+        .order("created_at", { ascending: false })
+        .returns<IndicacionPdfEntry[]>(),
     ]);
 
   if (!cliente) notFound();
 
-  const indicacionesPdfUrl = plan.indicaciones_pdf_path
-    ? supabase.storage.from("indicaciones").getPublicUrl(plan.indicaciones_pdf_path).data.publicUrl
-    : null;
+  const indicacionesPdfsConUrl = (indicacionesPdfs ?? []).map((p) => ({
+    ...p,
+    url: supabase.storage.from("indicaciones").getPublicUrl(p.path).data.publicUrl,
+  }));
 
   return (
     <KinePlanView
@@ -47,7 +54,7 @@ export default async function TareasPage({ params }: { params: Promise<{ id: str
       planInicial={plan}
       portalHabilitado={cliente.portal_habilitado}
       bibliotecaInicial={biblioteca ?? []}
-      indicacionesPdfUrl={indicacionesPdfUrl}
+      indicacionesPdfsIniciales={indicacionesPdfsConUrl}
       checkins={checkins ?? []}
       checkinsDiarios={checkinsDiarios ?? []}
     />

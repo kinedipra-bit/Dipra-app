@@ -9,6 +9,7 @@ import type {
   DiaPlan,
   EjercicioBiblioteca,
   EjercicioPlan,
+  IndicacionPdfEntry,
   PlanKine,
   TareaCheckin,
 } from "@/lib/dipra/types";
@@ -80,8 +81,7 @@ function IndicacionesSection({
   onGuardar,
   guardando,
   savedAt,
-  pdfNombre,
-  pdfUrl,
+  pdfs,
   subiendoPdf,
   onSubirPdf,
   onQuitarPdf,
@@ -91,11 +91,10 @@ function IndicacionesSection({
   onGuardar: () => void;
   guardando: boolean;
   savedAt: number | null;
-  pdfNombre: string | null;
-  pdfUrl: string | null;
+  pdfs: (IndicacionPdfEntry & { url: string })[];
   subiendoPdf: boolean;
   onSubirPdf: (file: File) => void;
-  onQuitarPdf: () => void;
+  onQuitarPdf: (pdf: IndicacionPdfEntry) => void;
 }) {
   return (
     <div className="dp-surface flex flex-col gap-3 rounded-2xl p-4 shadow-sm">
@@ -122,44 +121,46 @@ function IndicacionesSection({
         </button>
         {savedAt && !guardando && <span className="dp-muted text-xs">Guardado.</span>}
       </div>
-      <div className="flex flex-wrap items-center gap-3 border-t border-black/5 pt-3">
-        {pdfNombre ? (
-          <>
-            {pdfUrl && (
-              <a
-                href={pdfUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="dp-text-brand text-sm font-medium hover:underline"
-              >
-                📄 {pdfNombre}
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={onQuitarPdf}
-              disabled={subiendoPdf}
-              className="dp-alert text-xs hover:underline disabled:opacity-50"
-            >
-              Quitar PDF
-            </button>
-          </>
-        ) : (
-          <label className="dp-text-brand cursor-pointer text-xs font-medium hover:underline">
-            {subiendoPdf ? "Subiendo…" : "+ Subir PDF (máx. 4 MB)"}
-            <input
-              type="file"
-              accept="application/pdf"
-              className="hidden"
-              disabled={subiendoPdf}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onSubirPdf(file);
-                e.target.value = "";
-              }}
-            />
-          </label>
+      <div className="flex flex-col gap-2 border-t border-black/5 pt-3">
+        {pdfs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {pdfs.map((pdf) => (
+              <div key={pdf.id} className="dp-bg-faint flex items-center gap-1.5 rounded-lg px-2 py-1">
+                <a
+                  href={pdf.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="dp-text-brand max-w-40 truncate text-xs font-medium hover:underline"
+                  title={pdf.nombre}
+                >
+                  📄 {pdf.nombre}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onQuitarPdf(pdf)}
+                  disabled={subiendoPdf}
+                  className="dp-muted hover:dp-alert text-xs disabled:opacity-50"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
         )}
+        <label className="dp-text-brand w-fit cursor-pointer text-xs font-medium hover:underline">
+          {subiendoPdf ? "Subiendo…" : "+ Subir PDF (máx. 4 MB)"}
+          <input
+            type="file"
+            accept="application/pdf"
+            className="hidden"
+            disabled={subiendoPdf}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) onSubirPdf(file);
+              e.target.value = "";
+            }}
+          />
+        </label>
       </div>
     </div>
   );
@@ -177,7 +178,7 @@ export function KinePlanView({
   planInicial,
   portalHabilitado,
   bibliotecaInicial,
-  indicacionesPdfUrl,
+  indicacionesPdfsIniciales,
   checkins,
   checkinsDiarios,
 }: {
@@ -187,7 +188,7 @@ export function KinePlanView({
   // presencial) — apaga el aviso de "sin compartir".
   portalHabilitado: boolean;
   bibliotecaInicial: EjercicioBiblioteca[];
-  indicacionesPdfUrl: string | null;
+  indicacionesPdfsIniciales: (IndicacionPdfEntry & { url: string })[];
   checkins: TareaCheckin[];
   checkinsDiarios: CheckinDiario[];
 }) {
@@ -202,7 +203,7 @@ export function KinePlanView({
   const [diaFuerzaElegido, setDiaFuerzaElegido] = useState("");
   const [diaFuenteCopiaId, setDiaFuenteCopiaId] = useState("");
   const [indicacionesTexto, setIndicacionesTexto] = useState(planInicial.indicaciones_texto);
-  const [pdfUrl, setPdfUrl] = useState(indicacionesPdfUrl);
+  const [pdfs, setPdfs] = useState(indicacionesPdfsIniciales);
   const [indicacionesSavedAt, setIndicacionesSavedAt] = useState<number | null>(null);
 
   const [guardando, startGuardar] = useTransition();
@@ -373,21 +374,17 @@ export function KinePlanView({
     const formData = new FormData();
     formData.append("pdf", file);
     startSubirPdf(async () => {
-      await subirIndicacionesPdf(clienteId, formData);
-      const path = `${clienteId}/indicaciones.pdf`;
-      const url = createBrowserClient().storage.from("indicaciones").getPublicUrl(path).data.publicUrl;
-      setPlan((prev) => ({ ...prev, indicaciones_pdf_path: path, indicaciones_pdf_nombre: file.name }));
-      setPdfUrl(url);
+      const creado = await subirIndicacionesPdf(clienteId, formData);
+      const url = createBrowserClient().storage.from("indicaciones").getPublicUrl(creado.path).data.publicUrl;
+      setPdfs((prev) => [{ ...creado, url }, ...prev]);
     });
   };
 
-  const quitarPdf = () => {
-    if (!plan.indicaciones_pdf_path) return;
-    if (!window.confirm("¿Eliminar el PDF de indicaciones?")) return;
+  const quitarPdf = (pdf: IndicacionPdfEntry) => {
+    if (!window.confirm(`¿Eliminar "${pdf.nombre}"?`)) return;
     startSubirPdf(async () => {
-      await eliminarIndicacionesPdf(clienteId, plan.indicaciones_pdf_path!);
-      setPlan((prev) => ({ ...prev, indicaciones_pdf_path: null, indicaciones_pdf_nombre: null }));
-      setPdfUrl(null);
+      await eliminarIndicacionesPdf(clienteId, pdf.id, pdf.path);
+      setPdfs((prev) => prev.filter((p) => p.id !== pdf.id));
     });
   };
 
@@ -400,8 +397,7 @@ export function KinePlanView({
           onGuardar={guardarIndicaciones}
           guardando={guardandoIndicaciones}
           savedAt={indicacionesSavedAt}
-          pdfNombre={plan.indicaciones_pdf_nombre}
-          pdfUrl={pdfUrl}
+          pdfs={pdfs}
           subiendoPdf={subiendoPdf}
           onSubirPdf={subirPdf}
           onQuitarPdf={quitarPdf}
@@ -463,8 +459,7 @@ export function KinePlanView({
         onGuardar={guardarIndicaciones}
         guardando={guardandoIndicaciones}
         savedAt={indicacionesSavedAt}
-        pdfNombre={plan.indicaciones_pdf_nombre}
-        pdfUrl={pdfUrl}
+        pdfs={pdfs}
         subiendoPdf={subiendoPdf}
         onSubirPdf={subirPdf}
         onQuitarPdf={quitarPdf}

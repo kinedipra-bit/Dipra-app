@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enmascararCorreo } from "@/lib/dipra/portalPin";
-import type { CheckinDiario, PlanKine } from "@/lib/dipra/types";
+import type { CheckinDiario, IndicacionPdfEntry, PlanKine } from "@/lib/dipra/types";
 import { obtenerClientePortal, sesionValidaPara } from "../acceso";
 import { PortalAcceso } from "../PortalAcceso";
 import { AyudaSeccion } from "../AyudaSeccion";
@@ -29,28 +29,34 @@ export default async function PortalTareasPage({ params }: { params: Promise<{ t
   }
 
   const admin = createAdminClient();
-  const [{ data: plan }, { data: checkinsHoy }, { data: checkinDiarioHoy }] = await Promise.all([
-    admin
-      .from("plan_kine")
-      .select("dias_publicado, indicaciones_texto, indicaciones_pdf_path, indicaciones_pdf_nombre")
-      .eq("client_id", cliente.id)
-      .maybeSingle<
-        Pick<PlanKine, "dias_publicado" | "indicaciones_texto" | "indicaciones_pdf_path" | "indicaciones_pdf_nombre">
-      >(),
-    admin.from("client_tareas_checkins").select("dia_id").eq("client_id", cliente.id).eq("fecha", hoyISO()),
-    admin
-      .from("client_checkins_diarios")
-      .select("*")
-      .eq("client_id", cliente.id)
-      .eq("fecha", hoyISO())
-      .maybeSingle<CheckinDiario>(),
-  ]);
+  const [{ data: plan }, { data: checkinsHoy }, { data: checkinDiarioHoy }, { data: indicacionesPdfs }] =
+    await Promise.all([
+      admin
+        .from("plan_kine")
+        .select("dias_publicado, indicaciones_texto")
+        .eq("client_id", cliente.id)
+        .maybeSingle<Pick<PlanKine, "dias_publicado" | "indicaciones_texto">>(),
+      admin.from("client_tareas_checkins").select("dia_id").eq("client_id", cliente.id).eq("fecha", hoyISO()),
+      admin
+        .from("client_checkins_diarios")
+        .select("*")
+        .eq("client_id", cliente.id)
+        .eq("fecha", hoyISO())
+        .maybeSingle<CheckinDiario>(),
+      admin
+        .from("client_indicaciones_pdfs")
+        .select("*")
+        .eq("client_id", cliente.id)
+        .order("created_at", { ascending: false })
+        .returns<IndicacionPdfEntry[]>(),
+    ]);
 
-  const indicacionesPdfUrl = plan?.indicaciones_pdf_path
-    ? admin.storage.from("indicaciones").getPublicUrl(plan.indicaciones_pdf_path).data.publicUrl
-    : null;
+  const indicacionesPdfsConUrl = (indicacionesPdfs ?? []).map((p) => ({
+    nombre: p.nombre,
+    url: admin.storage.from("indicaciones").getPublicUrl(p.path).data.publicUrl,
+  }));
   const hayDias = !!plan?.dias_publicado && plan.dias_publicado.length > 0;
-  const hayIndicaciones = !!(plan?.indicaciones_texto || indicacionesPdfUrl);
+  const hayIndicaciones = !!(plan?.indicaciones_texto || indicacionesPdfsConUrl.length > 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -66,8 +72,7 @@ export default async function PortalTareasPage({ params }: { params: Promise<{ t
           token={token}
           dias={plan?.dias_publicado ?? []}
           indicacionesTexto={plan?.indicaciones_texto ?? ""}
-          indicacionesPdfUrl={indicacionesPdfUrl}
-          indicacionesPdfNombre={plan?.indicaciones_pdf_nombre ?? null}
+          indicacionesPdfs={indicacionesPdfsConUrl}
           diasHechosHoyIniciales={(checkinsHoy ?? []).map((c) => c.dia_id)}
         />
       )}
