@@ -98,7 +98,14 @@ export default async function ClienteLayout({
         tareasSinCompartir={!!planKine?.cambios_sin_compartir}
       />
 
-      <div>{children}</div>
+      {/* key=cliente.id fuerza que TODO el contenido de la pestaña se
+          desmonte y vuelva a montar de cero al cambiar de cliente sin
+          recargar la página — sin esto, secciones que arrancan su estado
+          con useState(initialItems) (Episodios, Composición corporal, Plan,
+          etc.) seguían mostrando los datos del cliente anterior después de
+          navegar a otro, aunque el guardado real ya hubiera funcionado bien:
+          parecía que "se perdían" datos que en realidad nunca se tocaron. */}
+      <div key={cliente.id}>{children}</div>
     </div>
   );
 }
