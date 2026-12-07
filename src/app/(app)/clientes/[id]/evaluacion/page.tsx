@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type {
@@ -93,7 +94,8 @@ export default async function EvaluacionPage({ params }: { params: Promise<{ id:
   if (!cliente) notFound();
 
   return (
-    <EvaluacionTabs
+    <Suspense>
+      <EvaluacionTabs
       secciones={{
         clinico: (
           <>
@@ -139,6 +141,7 @@ export default async function EvaluacionPage({ params }: { params: Promise<{ id:
           </>
         ),
       }}
-    />
+      />
+    </Suspense>
   );
 }
