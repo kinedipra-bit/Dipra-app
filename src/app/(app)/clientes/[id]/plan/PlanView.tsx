@@ -552,8 +552,16 @@ export function PlanView({
   };
 
   const guardarEjercicioEnBiblioteca = async (ex: { nombre: string; link: string }) => {
+    // guardarEnBiblioteca ya actualiza en la base la fila existente en vez
+    // de duplicarla (match por nombre) — pero acá había que REEMPLAZAR la
+    // entrada local, no sumarla siempre: si no, cada clic en "Actualizar en
+    // biblioteca" agregaba otra copia a esta lista en memoria (sin tocar la
+    // base), y el desplegable de autocompletado terminaba mostrando el
+    // mismo ejercicio repetido varias veces.
     const creado = await guardarEnBiblioteca(ex.nombre, ex.link);
-    setBiblioteca((prev) => [...prev, creado].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+    setBiblioteca((prev) =>
+      [...prev.filter((b) => b.id !== creado.id), creado].sort((a, b) => a.nombre.localeCompare(b.nombre))
+    );
   };
 
   const addExercise = (bIdx: number) => {

@@ -420,8 +420,14 @@ export function SesionesClient({
   // dia.bloques: acá no hay "día" ni "semana", es solo lo que se está
   // armando para esta sesión puntual.
   const guardarEjercicioEnBiblioteca = async (ex: { nombre: string; link: string }) => {
+    // Reemplaza la entrada local en vez de sumarla siempre — guardarEnBiblioteca
+    // ya actualiza en la base la fila existente, pero acá había que hacer lo
+    // mismo con el estado en memoria para no mostrar el mismo ejercicio
+    // repetido en el autocompletado con cada clic en "Actualizar".
     const creado = await guardarEnBiblioteca(ex.nombre, ex.link);
-    setBiblioteca((prev) => [...prev, creado].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+    setBiblioteca((prev) =>
+      [...prev.filter((b) => b.id !== creado.id), creado].sort((a, b) => a.nombre.localeCompare(b.nombre))
+    );
   };
 
   const addBloqueExtra = () => {

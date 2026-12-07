@@ -329,8 +329,12 @@ export function KinePlanView({
   };
 
   const guardarEjercicioEnBiblioteca = async (ex: { nombre: string; link: string }) => {
+    // Reemplaza la entrada local en vez de sumarla siempre — ver misma nota
+    // en PlanView.tsx/SesionesClient.tsx.
     const creado = await guardarEnBiblioteca(ex.nombre, ex.link);
-    setBiblioteca((prev) => [...prev, creado].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+    setBiblioteca((prev) =>
+      [...prev.filter((b) => b.id !== creado.id), creado].sort((a, b) => a.nombre.localeCompare(b.nombre))
+    );
   };
 
   const guardarCambios = () => {
