@@ -191,6 +191,12 @@ export function PlanView({
   const [vista, setVista] = useState<Vista>("editar");
   const [biblioteca, setBiblioteca] = useState<EjercicioBiblioteca[]>(bibliotecaInicial);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  // Antes "Guardar cambios"/"Compartir rutina" no tenían ningún manejo de
+  // error — si el guardado fallaba (ej. payload grande de una rutina
+  // importada desde Excel, o un error de red), no pasaba nada visible: el
+  // botón volvía a su estado normal y parecía que "no guardaba nada", sin
+  // ningún aviso de qué salió mal.
+  const [guardarError, setGuardarError] = useState<string | null>(null);
 
   const [creando, startCrear] = useTransition();
   const [guardando, startGuardar] = useTransition();
@@ -422,8 +428,13 @@ export function PlanView({
   // Acción explícita para que el cliente pase a ver ESTA semana en su
   // portal — antes esto pasaba solo con tocar la pestaña de la semana.
   const activarParaCliente = (id: string) => {
+    setGuardarError(null);
     startActivar(async () => {
-      await marcarSemanaActiva(clienteId, id);
+      const r = await marcarSemanaActiva(clienteId, id);
+      if (!r.ok) {
+        setGuardarError(r.error);
+        return;
+      }
       setClienteVeSemanaId(id);
     });
   };
@@ -456,14 +467,19 @@ export function PlanView({
 
   const guardarCambios = () => {
     if (!semana) return;
+    setGuardarError(null);
     startGuardar(async () => {
-      await guardarSemana(clienteId, semana.id, {
+      const r = await guardarSemana(clienteId, semana.id, {
         mesociclo: semana.mesociclo,
         macrociclo: semana.macrociclo,
         objetivo: semana.objetivo,
         duracion_semanas: semana.duracion_semanas,
         dias: semana.dias,
       });
+      if (!r.ok) {
+        setGuardarError(r.error);
+        return;
+      }
       updateSemana({ ...semana, cambios_sin_compartir: true });
       setSavedAt(Date.now());
     });
@@ -488,17 +504,30 @@ export function PlanView({
   // sin ser la que el cliente realmente ve.
   const compartirRutina = () => {
     if (!semana) return;
+    setGuardarError(null);
     startCompartir(async () => {
-      await guardarSemana(clienteId, semana.id, {
+      const rGuardar = await guardarSemana(clienteId, semana.id, {
         mesociclo: semana.mesociclo,
         macrociclo: semana.macrociclo,
         objetivo: semana.objetivo,
         duracion_semanas: semana.duracion_semanas,
         dias: semana.dias,
       });
-      await compartirSemana(clienteId, semana.id);
+      if (!rGuardar.ok) {
+        setGuardarError(rGuardar.error);
+        return;
+      }
+      const rCompartir = await compartirSemana(clienteId, semana.id);
+      if (!rCompartir.ok) {
+        setGuardarError(rCompartir.error);
+        return;
+      }
       if (clienteVeSemanaId !== semana.id) {
-        await marcarSemanaActiva(clienteId, semana.id);
+        const rActivar = await marcarSemanaActiva(clienteId, semana.id);
+        if (!rActivar.ok) {
+          setGuardarError(rActivar.error);
+          return;
+        }
         setClienteVeSemanaId(semana.id);
       }
       updateSemana({ ...semana, dias_publicado: semana.dias, cambios_sin_compartir: false });
@@ -1401,6 +1430,8 @@ export function PlanView({
             clienteId={clienteId}
             nivelPliometriaInicial={nivelPliometriaInicial}
           />
+
+          {guardarError && <p className="dp-alert text-sm font-medium">⚠ {guardarError}</p>}
 
           <div className="flex flex-wrap items-center gap-3">
             <button
