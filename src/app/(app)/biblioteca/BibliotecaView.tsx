@@ -26,7 +26,23 @@ export function BibliotecaView({ bibliotecaInicial }: { bibliotecaInicial: Ejerc
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
   const [errorAgregar, setErrorAgregar] = useState<string | null>(null);
 
-  const filtrados = biblioteca.filter((b) => b.nombre.toLowerCase().includes(q.toLowerCase()));
+  // Nombres repetidos (mismo nombre, case-insensitive) — para que sea fácil
+  // encontrarlos y borrar el/los que sobran con el ✕ de cada fila, sin tener
+  // que buscarlos uno por uno a mano.
+  const [soloDuplicados, setSoloDuplicados] = useState(false);
+  const nombresRepetidos = (() => {
+    const conteo = new Map<string, number>();
+    biblioteca.forEach((b) => {
+      const key = b.nombre.trim().toLowerCase();
+      conteo.set(key, (conteo.get(key) ?? 0) + 1);
+    });
+    return new Set([...conteo.entries()].filter(([, n]) => n > 1).map(([k]) => k));
+  })();
+  const cantidadDuplicados = biblioteca.filter((b) => nombresRepetidos.has(b.nombre.trim().toLowerCase())).length;
+
+  const filtrados = biblioteca
+    .filter((b) => b.nombre.toLowerCase().includes(q.toLowerCase()))
+    .filter((b) => !soloDuplicados || nombresRepetidos.has(b.nombre.trim().toLowerCase()));
 
   const editarCampo = (id: string, patch: Partial<Pick<EjercicioBiblioteca, "nombre" | "link">>) => {
     setBiblioteca((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
@@ -115,19 +131,37 @@ export function BibliotecaView({ bibliotecaInicial }: { bibliotecaInicial: Ejerc
         </div>
       )}
 
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Buscar ejercicio…"
-        className="dp-surface w-full rounded-xl border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:dp-border-brand"
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Buscar ejercicio…"
+          className="dp-surface flex-1 rounded-xl border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:dp-border-brand"
+        />
+        {cantidadDuplicados > 0 && (
+          <label className="dp-bg-amber-soft flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium">
+            <input type="checkbox" checked={soloDuplicados} onChange={(e) => setSoloDuplicados(e.target.checked)} />
+            <span className="dp-text-amber">Ver solo duplicados ({cantidadDuplicados})</span>
+          </label>
+        )}
+      </div>
 
       <div className="dp-surface divide-y divide-black/5 rounded-2xl shadow-sm">
         {filtrados.length === 0 && (
           <p className="dp-muted py-10 text-center text-sm">Ningún ejercicio coincide con &quot;{q}&quot;.</p>
         )}
-        {filtrados.map((b) => (
-          <div key={b.id} className="flex items-center gap-3 p-3">
+        {filtrados.map((b) => {
+          const esDuplicado = nombresRepetidos.has(b.nombre.trim().toLowerCase());
+          return (
+          <div
+            key={b.id}
+            className={`flex items-center gap-3 p-3 ${esDuplicado ? "dp-bg-amber-soft" : ""}`}
+          >
+            {esDuplicado && (
+              <span className="dp-bg-amber shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                Duplicado
+              </span>
+            )}
             <input
               value={b.nombre}
               onChange={(e) => editarCampo(b.id, { nombre: e.target.value })}
@@ -161,7 +195,8 @@ export function BibliotecaView({ bibliotecaInicial }: { bibliotecaInicial: Ejerc
               ✕
             </button>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
