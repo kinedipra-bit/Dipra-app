@@ -317,10 +317,26 @@ export function PlanView({
   const updateSemana = (next: PlanSemana) => {
     setSemanas((prev) => prev.map((s) => (s.id === next.id ? next : s)));
   };
-  const updateDia = (nextDia: DiaPlan) => {
-    if (!semana) return;
-    const nextDias = semana.dias.map((d, i) => (i === diaIdx ? nextDia : d));
-    updateSemana({ ...semana, dias: nextDias });
+
+  // Aplica un cambio sobre la semana ACTIVA calculándolo SIEMPRE a partir
+  // del estado más reciente (nunca desde la variable `semana` del closure
+  // de este render) — con una rutina grande (ej. importada desde Excel,
+  // con muchísimos campos) dos ediciones casi seguidas (tipear rápido en
+  // varios ejercicios) pueden caer en el mismo ciclo de React antes de
+  // volver a renderizar: si la segunda partía de una copia vieja de
+  // `semana`, pisaba el resultado de la primera y esa edición se perdía.
+  // Usar el callback de setSemanas evita eso: cada actualización parte de
+  // lo que haya quedado después de la anterior, nunca de una foto vieja.
+  const actualizarSemanaActiva = (transform: (semana: PlanSemana) => PlanSemana) => {
+    if (!semanaActivaId) return;
+    setSemanas((prev) => prev.map((s) => (s.id === semanaActivaId ? transform(s) : s)));
+  };
+
+  const updateDia = (transform: (dia: DiaPlan) => DiaPlan) => {
+    actualizarSemanaActiva((s) => ({
+      ...s,
+      dias: s.dias.map((d, i) => (i === diaIdx ? transform(d) : d)),
+    }));
   };
 
   // Clona la semana activa como punto de partida (mismo comportamiento que
@@ -542,53 +558,68 @@ export function PlanView({
 
   const addExercise = (bIdx: number) => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    const bloque = nextDia.bloques[bIdx];
-    // "Tiempo" (tiempoSerie) es trabajo isométrico/por tiempo, no una
-    // medida de intensidad — nunca se autocompleta, queda siempre vacío
-    // hasta que el profesional lo cargue a mano si corresponde.
-    const ex = nuevoEjercicio();
-    bloque.exercises.push(ex);
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      const bloque = nextDia.bloques[bIdx];
+      // "Tiempo" (tiempoSerie) es trabajo isométrico/por tiempo, no una
+      // medida de intensidad — nunca se autocompleta, queda siempre vacío
+      // hasta que el profesional lo cargue a mano si corresponde.
+      const ex = nuevoEjercicio();
+      bloque.exercises.push(ex);
+      return nextDia;
+    });
   };
   const changeExercise = (bIdx: number, eIdx: number, nextEx: EjercicioPlan) => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    nextDia.bloques[bIdx].exercises[eIdx] = nextEx;
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      nextDia.bloques[bIdx].exercises[eIdx] = nextEx;
+      return nextDia;
+    });
   };
   const removeExercise = (bIdx: number, eIdx: number) => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    nextDia.bloques[bIdx].exercises.splice(eIdx, 1);
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      nextDia.bloques[bIdx].exercises.splice(eIdx, 1);
+      return nextDia;
+    });
   };
   const addBloque = () => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    nextDia.bloques.push({ id: crypto.randomUUID(), title: "Nuevo bloque", exercises: [] });
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      nextDia.bloques.push({ id: crypto.randomUUID(), title: "Nuevo bloque", exercises: [] });
+      return nextDia;
+    });
   };
   const insertBloqueAfter = (bIdx: number) => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    nextDia.bloques.splice(bIdx + 1, 0, { id: crypto.randomUUID(), title: "Nuevo bloque", exercises: [] });
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      nextDia.bloques.splice(bIdx + 1, 0, { id: crypto.randomUUID(), title: "Nuevo bloque", exercises: [] });
+      return nextDia;
+    });
   };
   const renameBloque = (bIdx: number, title: string) => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    // Grupo muscular y cualidad se asignan solo a mano (selectores de al
-    // lado) — no se adivinan del título, para que la sugerencia semanal de
-    // sets solo cuente bloques que el profesional describió explícitamente.
-    nextDia.bloques[bIdx].title = title;
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      // Grupo muscular y cualidad se asignan solo a mano (selectores de al
+      // lado) — no se adivinan del título, para que la sugerencia semanal
+      // de sets solo cuente bloques que el profesional describió
+      // explícitamente.
+      nextDia.bloques[bIdx].title = title;
+      return nextDia;
+    });
   };
   const removeBloque = (bIdx: number) => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    nextDia.bloques.splice(bIdx, 1);
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      nextDia.bloques.splice(bIdx, 1);
+      return nextDia;
+    });
   };
   // Mismo criterio que moverDia — reordena dos bloques adyacentes del día
   // (ej. el 5to quedaría mejor como 2do) sin tener que recrearlos.
@@ -596,27 +627,35 @@ export function PlanView({
     if (!dia) return;
     const destino = bIdx + delta;
     if (destino < 0 || destino >= dia.bloques.length) return;
-    const nextDia = structuredClone(dia);
-    [nextDia.bloques[bIdx], nextDia.bloques[destino]] = [nextDia.bloques[destino], nextDia.bloques[bIdx]];
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      [nextDia.bloques[bIdx], nextDia.bloques[destino]] = [nextDia.bloques[destino], nextDia.bloques[bIdx]];
+      return nextDia;
+    });
   };
   const setBloqueCualidad = (bIdx: number, cualidad: CualidadFuerza | "") => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    nextDia.bloques[bIdx].cualidad = cualidad || undefined;
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      nextDia.bloques[bIdx].cualidad = cualidad || undefined;
+      return nextDia;
+    });
   };
   const setBloqueGrupoMuscular = (bIdx: number, grupoMuscular: GrupoMuscular | "") => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    nextDia.bloques[bIdx].grupoMuscular = grupoMuscular || undefined;
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      nextDia.bloques[bIdx].grupoMuscular = grupoMuscular || undefined;
+      return nextDia;
+    });
   };
   const aplicarDescanso = (bIdx: number) => {
     if (!dia) return;
-    const nextDia = structuredClone(dia);
-    nextDia.bloques[bIdx] = aplicarDescansoSugerido(nextDia.bloques[bIdx]);
-    updateDia(nextDia);
+    updateDia((dia) => {
+      const nextDia = structuredClone(dia);
+      nextDia.bloques[bIdx] = aplicarDescansoSugerido(nextDia.bloques[bIdx]);
+      return nextDia;
+    });
   };
 
   // Días agregables/eliminables sobre la semana ACTIVA que se está editando
@@ -625,20 +664,24 @@ export function PlanView({
   // label autogenerado es editable después vía renameDia.
   const addDia = () => {
     if (!semana) return;
-    // El número sugerido es el primer "Día N" libre, no `dias.length + 1` —
-    // si se borró "Día 1" y quedan 3 días, length+1 ofrecía "Día 4" (que ya
-    // existe) en vez de reaparecer "Día 1".
-    const usados = new Set(
-      semana.dias.map((d) => Number(d.label.match(/^Día (\d+)$/)?.[1])).filter((n) => !Number.isNaN(n))
-    );
-    let numero = 1;
-    while (usados.has(numero)) numero++;
-    const nextDias: DiaPlan[] = [
-      ...semana.dias,
-      { id: crypto.randomUUID(), label: `Día ${numero}`, foco: "", bloques: blockTemplate() },
-    ];
-    updateSemana({ ...semana, dias: nextDias });
-    setDiaIdx(nextDias.length - 1);
+    let nuevaLongitud = 0;
+    actualizarSemanaActiva((s) => {
+      // El número sugerido es el primer "Día N" libre, no `dias.length + 1`
+      // — si se borró "Día 1" y quedan 3 días, length+1 ofrecía "Día 4"
+      // (que ya existe) en vez de reaparecer "Día 1".
+      const usados = new Set(
+        s.dias.map((d) => Number(d.label.match(/^Día (\d+)$/)?.[1])).filter((n) => !Number.isNaN(n))
+      );
+      let numero = 1;
+      while (usados.has(numero)) numero++;
+      const nextDias: DiaPlan[] = [
+        ...s.dias,
+        { id: crypto.randomUUID(), label: `Día ${numero}`, foco: "", bloques: blockTemplate() },
+      ];
+      nuevaLongitud = nextDias.length;
+      return { ...s, dias: nextDias };
+    });
+    setDiaIdx(nuevaLongitud - 1);
   };
   const removeDia = (idx: number) => {
     if (!semana || semana.dias.length <= 1) return;
@@ -647,14 +690,17 @@ export function PlanView({
       `¿Eliminar "${target.label}"? Se van a perder todos sus bloques y ejercicios.`
     );
     if (!ok) return;
-    const nextDias = semana.dias.filter((_, i) => i !== idx);
-    updateSemana({ ...semana, dias: nextDias });
-    setDiaIdx((prev) => Math.min(prev, nextDias.length - 1));
+    let nuevaLongitud = 0;
+    actualizarSemanaActiva((s) => {
+      const nextDias = s.dias.filter((_, i) => i !== idx);
+      nuevaLongitud = nextDias.length;
+      return { ...s, dias: nextDias };
+    });
+    setDiaIdx((prev) => Math.min(prev, nuevaLongitud - 1));
   };
   const renameDia = (idx: number, label: string) => {
     if (!semana) return;
-    const nextDias = semana.dias.map((d, i) => (i === idx ? { ...d, label } : d));
-    updateSemana({ ...semana, dias: nextDias });
+    actualizarSemanaActiva((s) => ({ ...s, dias: s.dias.map((d, i) => (i === idx ? { ...d, label } : d)) }));
   };
 
   // Reordena dos días adyacentes (cambia su posición, cada uno se lleva su
@@ -665,9 +711,11 @@ export function PlanView({
     if (!semana) return;
     const destino = idx + delta;
     if (destino < 0 || destino >= semana.dias.length) return;
-    const nextDias = [...semana.dias];
-    [nextDias[idx], nextDias[destino]] = [nextDias[destino], nextDias[idx]];
-    updateSemana({ ...semana, dias: nextDias });
+    actualizarSemanaActiva((s) => {
+      const nextDias = [...s.dias];
+      [nextDias[idx], nextDias[destino]] = [nextDias[destino], nextDias[idx]];
+      return { ...s, dias: nextDias };
+    });
     setDiaIdx(destino);
   };
 
@@ -683,7 +731,7 @@ export function PlanView({
     if (teniaContenido && !window.confirm(`¿Reemplazar los bloques de "${dia.label}" por los de "${fuente.label}"?`)) {
       return;
     }
-    updateDia({ ...dia, bloques: clonarBloques(fuente.bloques) });
+    updateDia((dia) => ({ ...dia, bloques: clonarBloques(fuente.bloques) }));
     setDiaFuenteCopiaId("");
   };
 
@@ -993,13 +1041,19 @@ export function PlanView({
         <div className="mb-2 grid grid-cols-3 gap-4">
           <input
             value={semana.macrociclo || ""}
-            onChange={(e) => updateSemana({ ...semana, macrociclo: e.target.value })}
+            onChange={(e) => {
+              const valor = e.target.value;
+              actualizarSemanaActiva((s) => ({ ...s, macrociclo: valor }));
+            }}
             placeholder="Macrociclo (ej. Pretemporada)"
             className="rounded-lg border border-black/10 px-3 py-1.5 text-sm outline-none focus:dp-border-brand"
           />
           <input
             value={semana.mesociclo || ""}
-            onChange={(e) => updateSemana({ ...semana, mesociclo: e.target.value })}
+            onChange={(e) => {
+              const valor = e.target.value;
+              actualizarSemanaActiva((s) => ({ ...s, mesociclo: valor }));
+            }}
             placeholder="Mesociclo (ej. Mesociclo 5)"
             className="rounded-lg border border-black/10 px-3 py-1.5 text-sm outline-none focus:dp-border-brand"
           />
@@ -1009,7 +1063,10 @@ export function PlanView({
               type="number"
               min={1}
               value={semana.duracion_semanas}
-              onChange={(e) => updateSemana({ ...semana, duracion_semanas: Number(e.target.value) || 1 })}
+              onChange={(e) => {
+                const valor = Number(e.target.value) || 1;
+                actualizarSemanaActiva((s) => ({ ...s, duracion_semanas: valor }));
+              }}
               className="w-16 rounded-lg border border-black/10 px-2 py-1.5 text-sm outline-none focus:dp-border-brand"
             />
             <span className="dp-muted text-xs">semanas (sugerido 5-8)</span>
@@ -1019,9 +1076,10 @@ export function PlanView({
         <div className="mb-4 grid grid-cols-2 gap-4">
           <select
             value={enfoqueEsPreset ? semana.objetivo || "" : "Otro"}
-            onChange={(e) =>
-              updateSemana({ ...semana, objetivo: e.target.value === "Otro" ? "" : e.target.value })
-            }
+            onChange={(e) => {
+              const valor = e.target.value === "Otro" ? "" : e.target.value;
+              actualizarSemanaActiva((s) => ({ ...s, objetivo: valor }));
+            }}
             className="rounded-lg border border-black/10 px-3 py-1.5 text-sm outline-none focus:dp-border-brand"
           >
             <option value="">Enfoque de la fase…</option>
@@ -1035,7 +1093,10 @@ export function PlanView({
           {!enfoqueEsPreset && (
             <input
               value={semana.objetivo || ""}
-              onChange={(e) => updateSemana({ ...semana, objetivo: e.target.value })}
+              onChange={(e) => {
+                const valor = e.target.value;
+                actualizarSemanaActiva((s) => ({ ...s, objetivo: valor }));
+              }}
               placeholder="Especificá el enfoque de la fase"
               autoFocus
               className="rounded-lg border border-black/10 px-3 py-1.5 text-sm outline-none focus:dp-border-brand"
@@ -1211,7 +1272,10 @@ export function PlanView({
               />
               <input
                 value={dia.foco}
-                onChange={(e) => updateDia({ ...dia, foco: e.target.value })}
+                onChange={(e) => {
+                  const valor = e.target.value;
+                  updateDia((dia) => ({ ...dia, foco: valor }));
+                }}
                 placeholder="Foco del día (ej. Empuje superior / Tracción inferior)"
                 className="mb-4 w-full rounded-lg border border-black/10 px-3 py-1.5 text-sm outline-none focus:dp-border-brand"
               />
