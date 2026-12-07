@@ -246,7 +246,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
         )}
       </Card>
 
-      <Card titulo="Evaluaciones específicas" href={`/clientes/${id}/evaluacion`}>
+      <Card titulo="Pruebas especiales adicionales" href={`/clientes/${id}/evaluacion`}>
         {!evaluacionesCustom || evaluacionesCustom.length === 0 ? (
           <p className="dp-muted text-xs">Sin evaluaciones específicas todavía.</p>
         ) : (
