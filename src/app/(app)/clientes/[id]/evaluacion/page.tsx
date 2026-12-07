@@ -110,6 +110,7 @@ export default async function EvaluacionPage({ params }: { params: Promise<{ id:
             <FmsSection clienteId={cliente.id} initialItems={fmsHistorial ?? []} />
             <MovilidadEsferasSection clienteId={cliente.id} initialItems={movilidad ?? []} />
             <PruebasEspecialesSection clienteId={cliente.id} initialItems={pruebasEspeciales ?? []} />
+            <EvaluacionesCustomSection clienteId={cliente.id} initialItems={evaluacionesCustom ?? []} />
           </>
         ),
         rendimiento: (
@@ -136,9 +137,6 @@ export default async function EvaluacionPage({ params }: { params: Promise<{ id:
             </section>
             <BateriaAdultoMayorSection clienteId={cliente.id} initialItems={bateriaAdultoMayor ?? []} />
           </>
-        ),
-        libres: (
-          <EvaluacionesCustomSection clienteId={cliente.id} initialItems={evaluacionesCustom ?? []} />
         ),
       }}
     />

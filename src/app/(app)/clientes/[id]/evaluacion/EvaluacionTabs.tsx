@@ -2,14 +2,13 @@
 
 import { useState, type ReactNode } from "react";
 
-type TabKey = "clinico" | "composicion" | "movilidad" | "rendimiento" | "libres";
+type TabKey = "clinico" | "composicion" | "movilidad" | "rendimiento";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "clinico", label: "Clínico" },
   { key: "composicion", label: "Composición corporal" },
   { key: "movilidad", label: "Movilidad" },
   { key: "rendimiento", label: "Rendimiento" },
-  { key: "libres", label: "Evaluaciones libres" },
 ];
 
 export function EvaluacionTabs({ secciones }: { secciones: Record<TabKey, ReactNode> }) {
