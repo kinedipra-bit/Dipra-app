@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { mandarPushACliente } from "@/lib/push";
-import type { DiaPlan, PlanKine } from "@/lib/dipra/types";
+import type { DiaPlan, IndicacionPdfEntry, PlanKine } from "@/lib/dipra/types";
 
 // Aviso push al compartir — best-effort, ver la misma nota en
 // clientes/[id]/plan/actions.ts (avisarSemanaProgramada): nunca debe
@@ -120,34 +120,42 @@ export async function actualizarIndicacionesTexto(clienteId: string, texto: stri
 
 const INDICACIONES_PDF_MAX_BYTES = 4 * 1024 * 1024;
 
-export async function subirIndicacionesPdf(clienteId: string, formData: FormData) {
+// Antes se subía siempre al mismo path ("<client>/indicaciones.pdf"), así
+// que un PDF nuevo pisaba al anterior — ahora cada uno tiene su propio
+// nombre de archivo en Storage y su propia fila en
+// client_indicaciones_pdfs, así se pueden tener varios a la vez (ej. un
+// informe médico/imagenología junto con las indicaciones post-sesión).
+export async function subirIndicacionesPdf(clienteId: string, formData: FormData): Promise<IndicacionPdfEntry> {
   const file = formData.get("pdf");
   if (!(file instanceof File) || file.size === 0) throw new Error("No se seleccionó ningún archivo.");
   if (file.type !== "application/pdf") throw new Error("Solo se puede subir un PDF.");
   if (file.size > INDICACIONES_PDF_MAX_BYTES) throw new Error("El PDF no puede pesar más de 4 MB.");
 
   const supabase = await createClient();
-  const path = `${clienteId}/indicaciones.pdf`;
+  const path = `${clienteId}/${crypto.randomUUID()}.pdf`;
   const { error: uploadError } = await supabase.storage
     .from("indicaciones")
-    .upload(path, file, { upsert: true, contentType: "application/pdf" });
+    .upload(path, file, { contentType: "application/pdf" });
   if (uploadError) throw new Error(uploadError.message);
 
-  const { error } = await supabase
-    .from("plan_kine")
-    .update({ indicaciones_pdf_path: path, indicaciones_pdf_nombre: file.name })
-    .eq("client_id", clienteId);
+  const { data, error } = await supabase
+    .from("client_indicaciones_pdfs")
+    .insert({ client_id: clienteId, path, nombre: file.name })
+    .select("*")
+    .single<IndicacionPdfEntry>();
   if (error) throw new Error(error.message);
   revalidatePath(`/clientes/${clienteId}/tareas`);
+  return data;
 }
 
-export async function eliminarIndicacionesPdf(clienteId: string, path: string) {
+export async function eliminarIndicacionesPdf(clienteId: string, id: string, path: string) {
   const supabase = await createClient();
   await supabase.storage.from("indicaciones").remove([path]);
 
   const { error } = await supabase
-    .from("plan_kine")
-    .update({ indicaciones_pdf_path: null, indicaciones_pdf_nombre: null })
+    .from("client_indicaciones_pdfs")
+    .delete()
+    .eq("id", id)
     .eq("client_id", clienteId);
   if (error) throw new Error(error.message);
   revalidatePath(`/clientes/${clienteId}/tareas`);

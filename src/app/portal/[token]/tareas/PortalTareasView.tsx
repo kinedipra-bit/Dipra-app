@@ -11,15 +11,13 @@ export function PortalTareasView({
   token,
   dias: diasIniciales,
   indicacionesTexto,
-  indicacionesPdfUrl,
-  indicacionesPdfNombre,
+  indicacionesPdfs,
   diasHechosHoyIniciales,
 }: {
   token: string;
   dias: DiaPlan[];
   indicacionesTexto: string;
-  indicacionesPdfUrl: string | null;
-  indicacionesPdfNombre: string | null;
+  indicacionesPdfs: { nombre: string; url: string }[];
   diasHechosHoyIniciales: string[];
 }) {
   const [dias, setDias] = useState(diasIniciales);
@@ -71,19 +69,24 @@ export function PortalTareasView({
         Ejercicios y tareas de kinesiología/rehabilitación — aparte de tu rutina de fuerza.
       </p>
 
-      {(indicacionesTexto || indicacionesPdfUrl) && (
+      {(indicacionesTexto || indicacionesPdfs.length > 0) && (
         <section className="dp-scope-dark rounded-2xl p-5 shadow-sm">
           <h2 className="dp-text-brand font-[family-name:var(--font-display)] font-semibold">Indicaciones</h2>
           {indicacionesTexto && <p className="dp-body mt-1 text-sm whitespace-pre-wrap">{indicacionesTexto}</p>}
-          {indicacionesPdfUrl && (
-            <a
-              href={indicacionesPdfUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="dp-text-brand mt-2 inline-block text-sm font-medium underline"
-            >
-              📄 Ver PDF{indicacionesPdfNombre ? `: ${indicacionesPdfNombre}` : ""}
-            </a>
+          {indicacionesPdfs.length > 0 && (
+            <div className="mt-2 flex flex-col gap-1">
+              {indicacionesPdfs.map((pdf) => (
+                <a
+                  key={pdf.url}
+                  href={pdf.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="dp-text-brand inline-block text-sm font-medium underline"
+                >
+                  📄 Ver PDF: {pdf.nombre}
+                </a>
+              ))}
+            </div>
           )}
         </section>
       )}
