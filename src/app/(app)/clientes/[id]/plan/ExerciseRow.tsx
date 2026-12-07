@@ -126,10 +126,19 @@ export function ExerciseRow({
     }
   };
 
-  const yaEnBiblioteca = biblioteca.some(
+  // Antes, una vez que el nombre ya existía en la biblioteca, el botón de
+  // guardar desaparecía para siempre — si el link quedaba roto (ej. video
+  // bloqueado/borrado) no había forma de corregirlo desde Plan sin crear
+  // otra entrada duplicada a mano en la biblioteca. Ahora sigue disponible
+  // (como "Actualizar en biblioteca") mientras el link sea distinto al que
+  // ya está guardado — guardarEnBiblioteca ya actualiza la entrada
+  // existente en vez de duplicarla cuando el nombre matchea.
+  const entradaBiblioteca = biblioteca.find(
     (b) => b.nombre.trim().toLowerCase() === (ex.nombre || "").trim().toLowerCase()
   );
-  const puedeGuardar = !readOnly && !!ex.nombre?.trim() && !!ex.link?.trim() && !yaEnBiblioteca;
+  const linkCambio = !!entradaBiblioteca && entradaBiblioteca.link.trim() !== (ex.link || "").trim();
+  const puedeGuardar =
+    !readOnly && !!ex.nombre?.trim() && !!ex.link?.trim() && (!entradaBiblioteca || linkCambio);
 
   const buscarEnYoutube = () => {
     const q = encodeURIComponent(`${ex.nombre} ejercicio tecnica`);
@@ -817,7 +826,7 @@ export function ExerciseRow({
               onClick={() => onSaveToBiblioteca({ nombre: ex.nombre.trim(), link: ex.link.trim() })}
               className="dp-text-amber shrink-0 whitespace-nowrap text-[11px] font-medium hover:underline"
             >
-              + Guardar en biblioteca
+              {linkCambio ? "↻ Actualizar en biblioteca" : "+ Guardar en biblioteca"}
             </button>
           )}
         </div>
