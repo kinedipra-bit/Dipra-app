@@ -110,18 +110,22 @@ export async function crearSemana(
   return data;
 }
 
-export async function setSemanaActiva(clienteId: string, semanaId: string) {
+export async function setSemanaActiva(
+  clienteId: string,
+  semanaId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
   const { error } = await supabase
     .from("clients")
     .update({ semana_activa_id: semanaId })
     .eq("id", clienteId);
 
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   revalidatePath(`/clientes/${clienteId}/plan`);
   revalidatePath(`/clientes/${clienteId}/sesiones`);
   revalidarInicio();
   await revalidarPortal(supabase, clienteId);
+  return { ok: true };
 }
 
 // Borra una semana (ej. quedó una semana vacía por un corrimiento de
@@ -168,11 +172,18 @@ export async function eliminarSemana(clienteId: string, semanaId: string) {
 
 // Persiste mesociclo/objetivo y el árbol `dias` completo de una semana en un
 // solo update (ver nota del esquema: `dias` siempre se lee/escribe entero).
+//
+// Devuelve el error como dato (en vez de lanzarlo) porque Next.js oculta en
+// producción el mensaje real de cualquier excepción que cruce el límite de
+// una Server Action, mostrando en su lugar un "Minified React error #441"
+// genérico — con eso, un guardado que fallara (ej. una rutina importada
+// con mucho contenido, o un error de red) parecía "no hacer nada" sin
+// ningún aviso de qué salió mal.
 export async function guardarSemana(
   clienteId: string,
   semanaId: string,
   patch: { mesociclo: string; macrociclo: string; objetivo: string; duracion_semanas: number; dias: DiaPlan[] }
-) {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
   const { error } = await supabase
     .from("plan_semanas")
@@ -182,7 +193,7 @@ export async function guardarSemana(
     .eq("id", semanaId)
     .eq("client_id", clienteId);
 
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   revalidatePath(`/clientes/${clienteId}/plan`);
   // Sesiones lee `dias` (el borrador) directo para armar la "Ejecución real
   // vs. planificado" de una sesión nueva — sin esto, el caché de navegación
@@ -190,13 +201,17 @@ export async function guardarSemana(
   // entraba a Sesiones por un link en vez de recargar la página.
   revalidatePath(`/clientes/${clienteId}/sesiones`);
   revalidarInicio();
+  return { ok: true };
 }
 
 // "Compartir rutina": copia el borrador actual (`dias`) a la versión que
 // realmente ve el cliente (`dias_publicado`). Se lee `dias` primero en vez
 // de referenciarlo dentro del mismo update porque el cliente de Supabase
 // no soporta expresiones tipo "columna = otra_columna" en un solo update.
-export async function compartirSemana(clienteId: string, semanaId: string) {
+export async function compartirSemana(
+  clienteId: string,
+  semanaId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
   const { data: actual, error: errorLectura } = await supabase
     .from("plan_semanas")
@@ -204,7 +219,7 @@ export async function compartirSemana(clienteId: string, semanaId: string) {
     .eq("id", semanaId)
     .eq("client_id", clienteId)
     .single<{ dias: DiaPlan[] }>();
-  if (errorLectura || !actual) throw new Error(errorLectura?.message ?? "Semana no encontrada");
+  if (errorLectura || !actual) return { ok: false, error: errorLectura?.message ?? "Semana no encontrada" };
 
   const { error } = await supabase
     .from("plan_semanas")
@@ -215,12 +230,13 @@ export async function compartirSemana(clienteId: string, semanaId: string) {
     })
     .eq("id", semanaId)
     .eq("client_id", clienteId);
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
 
   revalidatePath(`/clientes/${clienteId}/plan`);
   revalidarInicio();
   await revalidarPortal(supabase, clienteId);
   await avisarSemanaProgramada(supabase, clienteId);
+  return { ok: true };
 }
 
 // Guarda la semana actual como plantilla reutilizable ("biblioteca de
