@@ -10,9 +10,11 @@ import type {
   EpisodioHistorialEntry,
   EvaluacionCustomEntry,
   FmsHistorialEntry,
+  MetricaExtra,
   PrHistorialEntry,
   PruebaEspecialEntry,
 } from "@/lib/dipra/types";
+import { METRICS } from "../evolucion/metricas";
 
 // Todos los positivos del último registro de pruebas especiales, en vez de
 // un aviso genérico de "algún test dio positivo" — así se ve de entrada
@@ -35,6 +37,32 @@ function positivosPruebaEspecial(p: PruebaEspecialEntry): string[] {
   add(p.rotacion_toracica_dolor_der, "Rotación torácica c/dolor (der)");
   add(p.rotacion_toracica_dolor_izq, "Rotación torácica c/dolor (izq)");
   return out;
+}
+
+// Último valor > 0 registrado de cada métrica (fija o personalizada) en
+// TODO el historial — no solo la fila más reciente, porque cada visita de
+// client_pr_historial solo trae cargada la métrica que se tomó ESE día
+// (el resto queda en 0, ver crearPrHistorial en Sesiones): quedarse con un
+// solo registro mostraba vacío apenas la última visita tomó una métrica
+// distinta a las anteriores. 0 = "no se tomó esta vez", mismo criterio que
+// ya usa MetricTimeline para no confundir "sin dato" con "valor cero".
+interface ValorMetrica {
+  label: string;
+  valor: number;
+  fecha: string;
+}
+function valoresRecientesPorMetrica(hist: PrHistorialEntry[], extras: MetricaExtra[]): ValorMetrica[] {
+  const porOrden = [...hist].sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const resultado: ValorMetrica[] = [];
+  for (const m of METRICS) {
+    const hit = porOrden.find((h) => Number(h[m.key]) > 0);
+    if (hit) resultado.push({ label: m.label, valor: Number(hit[m.key]), fecha: hit.fecha });
+  }
+  for (const ex of extras) {
+    const hit = porOrden.find((h) => Number(h.extra?.[ex.id]) > 0);
+    if (hit) resultado.push({ label: ex.label, valor: Number(hit.extra[ex.id]), fecha: hit.fecha });
+  }
+  return resultado;
 }
 
 function fmtFecha(f: string | null | undefined) {
@@ -78,7 +106,8 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
     { data: fms },
     { data: pruebaEspecial },
     { data: evaluacionesCustom },
-    { data: rendimiento },
+    { data: rendimientoHist },
+    { data: metricasExtra },
     { data: bateria },
   ] = await Promise.all([
     supabase.from("clients").select("*").eq("id", id).single<Cliente>(),
@@ -121,8 +150,12 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
       .select("*")
       .eq("client_id", id)
       .order("fecha", { ascending: false })
-      .limit(1)
-      .maybeSingle<PrHistorialEntry>(),
+      .returns<PrHistorialEntry[]>(),
+    supabase
+      .from("metricas_rendimiento_extra")
+      .select("*")
+      .or(`cliente_id.is.null,cliente_id.eq.${id}`)
+      .returns<MetricaExtra[]>(),
     supabase
       .from("client_bateria_adulto_mayor")
       .select("*")
@@ -133,6 +166,8 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
   ]);
 
   if (!cliente) notFound();
+
+  const valoresRendimiento = valoresRecientesPorMetrica(rendimientoHist ?? [], metricasExtra ?? []);
 
   const pilaresConContenido = PILARES_DESCRIPTIVOS_CAMPOS.filter(
     (p) => cliente.pilares[p.key as keyof typeof cliente.pilares]?.trim()
@@ -194,7 +229,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
         )}
       </Card>
 
-      <Card titulo="Composición corporal" href={`/clientes/${id}/evaluacion`}>
+      <Card titulo="Composición corporal" href={`/clientes/${id}/evaluacion?tab=composicion`}>
         {!composicion ? (
           <p className="dp-muted text-xs">Sin mediciones registradas todavía.</p>
         ) : (
@@ -209,7 +244,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
         )}
       </Card>
 
-      <Card titulo="FMS" href={`/clientes/${id}/evaluacion`}>
+      <Card titulo="FMS" href={`/clientes/${id}/evaluacion?tab=movilidad`}>
         {!fms ? (
           <p className="dp-muted text-xs">Sin evaluaciones FMS todavía.</p>
         ) : (
@@ -223,7 +258,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
         )}
       </Card>
 
-      <Card titulo="Pruebas especiales" href={`/clientes/${id}/evaluacion`}>
+      <Card titulo="Pruebas especiales" href={`/clientes/${id}/evaluacion?tab=movilidad`}>
         {!pruebaEspecial ? (
           <p className="dp-muted text-xs">Sin pruebas especiales todavía.</p>
         ) : (
@@ -246,7 +281,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
         )}
       </Card>
 
-      <Card titulo="Pruebas especiales adicionales" href={`/clientes/${id}/evaluacion`}>
+      <Card titulo="Pruebas especiales adicionales" href={`/clientes/${id}/evaluacion?tab=movilidad`}>
         {!evaluacionesCustom || evaluacionesCustom.length === 0 ? (
           <p className="dp-muted text-xs">Sin evaluaciones específicas todavía.</p>
         ) : (
@@ -265,7 +300,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
       </Card>
 
       {bateria && (
-        <Card titulo="Batería adulto mayor" href={`/clientes/${id}/evaluacion`}>
+        <Card titulo="Batería adulto mayor" href={`/clientes/${id}/evaluacion?tab=rendimiento`}>
           <p className="dp-muted font-mono text-[11px]">{fmtFecha(bateria.fecha)}</p>
           <p className="dp-body text-sm">
             TUG {bateria.tug_segundos ?? "—"}s · Marcha {bateria.velocidad_marcha_mseg ?? "—"} m/s
@@ -274,16 +309,17 @@ export default async function ResumenPage({ params }: { params: Promise<{ id: st
       )}
 
       <Card titulo="Rendimiento" href={`/clientes/${id}/evolucion`}>
-        {!rendimiento ? (
+        {valoresRendimiento.length === 0 ? (
           <p className="dp-muted text-xs">Sin registros de rendimiento todavía.</p>
         ) : (
-          <>
-            <p className="dp-muted font-mono text-[11px]">{fmtFecha(rendimiento.fecha)}</p>
-            <p className="dp-body text-sm">
-              {rendimiento.mesociclo}
-              {rendimiento.objetivo && ` · ${rendimiento.objetivo}`}
-            </p>
-          </>
+          <div className="flex flex-wrap gap-1.5">
+            {valoresRendimiento.map((v) => (
+              <span key={v.label} className="dp-bg-faint rounded-lg px-2 py-1 text-xs">
+                <span className="dp-body font-medium">{v.label}:</span> {v.valor}
+                <span className="dp-muted"> ({fmtFecha(v.fecha)})</span>
+              </span>
+            ))}
+          </div>
         )}
       </Card>
     </div>
