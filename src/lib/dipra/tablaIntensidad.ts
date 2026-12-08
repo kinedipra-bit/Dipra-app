@@ -208,21 +208,6 @@ export interface ResumenCualidad {
   estado: "bajo" | "dentro" | "sobre";
 }
 
-// Patrones principales (NSCA: sentadilla, dominada/remo, peso muerto,
-// press banca, press militar) dentro de "Fuerza General / Base" también
-// construyen hipertrofia, así que suman además a "Hipertrofia Funcional"
-// (sin dejar de contar para su propio rango) — sin importar las reps con
-// que se programen (antes se exigía 3-5 reps, pero en la práctica estos
-// patrones se programan a reps bien variadas). Se reconoce por el nombre
-// del ejercicio porque la app no tiene un campo de "patrón de
-// movimiento" — puede no reconocer variantes con nombres raros.
-const RE_PATRON_PRINCIPAL =
-  /sentadilla|squat|dominada|pull[\s-]?up|remo|\brow\b|peso\s*muerto|deadlift|press\s*banca|bench|press\s*militar|military\s*press|\bohp\b|overhead\s*press/i;
-
-function esPatronPrincipal(e: EjercicioPlan): boolean {
-  return RE_PATRON_PRINCIPAL.test(e.nombre);
-}
-
 // Suma los sets (campo `series`) de cada ejercicio de la semana que tenga
 // TANTO grupo muscular COMO cualidad efectivos (propios o heredados del
 // bloque) — un ejercicio a medio describir no debe sumar a la sugerencia.
@@ -245,7 +230,10 @@ export function resumenSetsPorCualidad(dias: DiaPlan[]): ResumenCualidad[] {
         if (!cualidad || !grupoMuscular) return;
         const sets = Number(e.series) || 0;
         sumar(grupoMuscular, cualidad, sets);
-        if (cualidad === "Fuerza General / Base" && esPatronPrincipal(e)) {
+        // Fuerza General / Base también construye hipertrofia: se suma
+        // directo a Hipertrofia Funcional según la cualidad que el
+        // profesional tageó, sin adivinar por el nombre del ejercicio.
+        if (cualidad === "Fuerza General / Base") {
           sumar(grupoMuscular, "Hipertrofia Funcional", sets);
         }
       });
