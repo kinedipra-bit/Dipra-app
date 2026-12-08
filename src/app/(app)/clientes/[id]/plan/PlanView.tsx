@@ -41,6 +41,11 @@ import {
   aplicarDescansoSugerido,
   descansoDisponible,
 } from "@/lib/dipra/tablaIntensidad";
+import {
+  copiarBloquesAlPortapapeles,
+  leerBloquesDelPortapapeles,
+  clonarBloquesConNuevosIds,
+} from "@/lib/dipra/portapapeles";
 
 type Vista = "editar" | "resumen-dia" | "resumen-semana";
 
@@ -181,6 +186,7 @@ export function PlanView({
   const [borrando, startBorrar] = useTransition();
   const [diaIdx, setDiaIdx] = useState(0);
   const [diaFuenteCopiaId, setDiaFuenteCopiaId] = useState("");
+  const [portapapelesMsg, setPortapapelesMsg] = useState<string | null>(null);
   // "Comparar con" — referencia de solo lectura de cómo quedó la última vez
   // (u otra que elija el profesional) un día con la misma etiqueta, en otra
   // semana. Formato del value: "<semanaId>::<diaLabel>". Se recalcula cada
@@ -743,6 +749,32 @@ export function PlanView({
     setDiaFuenteCopiaId("");
   };
 
+  // Copiar/pegar un día vía portapapeles — a diferencia de
+  // copiarDiaDentroDeSemana (que copia de otro día de la MISMA semana), esto
+  // funciona entre clientes distintos y entre secciones (Plan, Sesiones,
+  // Tareas, Grupos), porque el portapapeles del sistema no depende de en qué
+  // cliente/pestaña esté parado el profesional.
+  const copiarDiaAlPortapapeles = async () => {
+    if (!dia) return;
+    const ok = await copiarBloquesAlPortapapeles(dia.bloques);
+    setPortapapelesMsg(ok ? "✓ Día copiado" : "No se pudo copiar.");
+  };
+
+  const pegarDiaDelPortapapeles = async () => {
+    if (!dia) return;
+    const bloques = await leerBloquesDelPortapapeles();
+    if (!bloques) {
+      setPortapapelesMsg("No hay ningún día copiado en el portapapeles.");
+      return;
+    }
+    const teniaContenido = dia.bloques.some((b) => b.exercises.length > 0);
+    if (teniaContenido && !window.confirm(`¿Reemplazar los bloques de "${dia.label}" por los copiados?`)) {
+      return;
+    }
+    updateDia((d) => ({ ...d, bloques: clonarBloquesConNuevosIds(bloques) }));
+    setPortapapelesMsg("✓ Día pegado");
+  };
+
   if (!semana) {
     return (
       <div className="flex flex-col gap-5">
@@ -1238,6 +1270,27 @@ export function PlanView({
             >
               + Agregar día
             </button>
+            {dia && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={copiarDiaAlPortapapeles}
+                  title="Copiar los ejercicios de este día para pegarlos en otro día, otro cliente u otra sección (Sesiones/Tareas/Grupos)"
+                  className="dp-text-brand rounded-lg border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium"
+                >
+                  📋 Copiar día
+                </button>
+                <button
+                  type="button"
+                  onClick={pegarDiaDelPortapapeles}
+                  title="Pegar un día copiado (reemplaza los bloques de este día)"
+                  className="dp-text-brand rounded-lg border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium"
+                >
+                  📋 Pegar día
+                </button>
+                {portapapelesMsg && <span className="dp-muted text-xs">{portapapelesMsg}</span>}
+              </div>
+            )}
             {semana.dias.length > 1 && (
               <div className="flex items-center gap-1.5">
                 <select
@@ -1532,6 +1585,15 @@ export function PlanView({
             ) : (
               <span className="dp-muted text-xs">✓ El cliente ve esta versión</span>
             )}
+
+            <a
+              href={`/clientes/${clienteId}/plan/rutina.pdf?semana=${semana.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="dp-text-brand text-xs font-medium underline"
+            >
+              ⬇ Descargar PDF de esta semana
+            </a>
           </div>
         </>
       )}

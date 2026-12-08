@@ -26,6 +26,11 @@ import {
 import { ExerciseRow, EXERCISE_ROW_GRID_EDITABLE } from "../plan/ExerciseRow";
 import { ResumenDia } from "../plan/ResumenDia";
 import { guardarEnBiblioteca } from "../plan/actions";
+import {
+  copiarBloquesAlPortapapeles,
+  leerBloquesDelPortapapeles,
+  clonarBloquesConNuevosIds,
+} from "@/lib/dipra/portapapeles";
 
 // Nuevos ids en todo el árbol — evita que copiar el mismo día dos veces (o
 // tenerlo abierto en dos pestañas) choque por id repetido.
@@ -202,6 +207,7 @@ export function KinePlanView({
   const [diasFuerza, setDiasFuerza] = useState<DiaPlan[]>([]);
   const [diaFuerzaElegido, setDiaFuerzaElegido] = useState("");
   const [diaFuenteCopiaId, setDiaFuenteCopiaId] = useState("");
+  const [portapapelesMsg, setPortapapelesMsg] = useState<string | null>(null);
   const [indicacionesTexto, setIndicacionesTexto] = useState(planInicial.indicaciones_texto);
   const [pdfs, setPdfs] = useState(indicacionesPdfsIniciales);
   const [indicacionesSavedAt, setIndicacionesSavedAt] = useState<number | null>(null);
@@ -227,8 +233,14 @@ export function KinePlanView({
     setDiaIdx(nextDias.length - 1);
   };
 
-  const updateDia = (nextDia: DiaPlan) => {
-    setDias((prev) => prev.map((d, i) => (i === diaIdx ? nextDia : d)));
+  // Recibe una función en vez de un DiaPlan ya armado: así siempre parte del
+  // estado más reciente (vía setDias((prev) => ...)) en vez de la variable
+  // `dia` capturada en el closure del render, que puede quedar vieja si dos
+  // actualizaciones caen en el mismo batch de React antes de un re-render
+  // (mismo bug que se arregló en PlanView.tsx — perdía ediciones silenciosamente
+  // en planis con muchos campos y ediciones rápidas seguidas).
+  const updateDia = (transform: (dia: DiaPlan) => DiaPlan) => {
+    setDias((prev) => prev.map((d, i) => (i === diaIdx ? transform(d) : d)));
   };
 
   const addDia = () => {
@@ -278,54 +290,88 @@ export function KinePlanView({
     if (teniaContenido && !window.confirm(`¿Reemplazar los bloques de "${dia.label}" por los de "${fuente.label}"?`)) {
       return;
     }
-    updateDia({ ...dia, bloques: clonarBloques(fuente.bloques) });
+    updateDia((d) => ({ ...d, bloques: clonarBloques(fuente.bloques) }));
     setDiaFuenteCopiaId("");
+  };
+
+  // Copiar/pegar vía portapapeles — funciona entre clientes distintos y
+  // entre secciones (Plan, Sesiones, Tareas, Grupos), a diferencia de
+  // copiarDiaDentroDelPlan (solo dentro de este mismo plan de tareas).
+  const copiarDiaAlPortapapeles = async () => {
+    if (!dia) return;
+    const ok = await copiarBloquesAlPortapapeles(dia.bloques);
+    setPortapapelesMsg(ok ? "✓ Día copiado" : "No se pudo copiar.");
+  };
+
+  const pegarDiaDelPortapapeles = async () => {
+    if (!dia) return;
+    const bloques = await leerBloquesDelPortapapeles();
+    if (!bloques) {
+      setPortapapelesMsg("No hay ningún día copiado en el portapapeles.");
+      return;
+    }
+    const teniaContenido = dia.bloques.some((b) => b.exercises.length > 0);
+    if (teniaContenido && !window.confirm(`¿Reemplazar los bloques de "${dia.label}" por los copiados?`)) {
+      return;
+    }
+    updateDia((d) => ({ ...d, bloques: clonarBloquesConNuevosIds(bloques) }));
+    setPortapapelesMsg("✓ Día pegado");
   };
 
   const addBloque = () => {
     if (!dia) return;
-    updateDia({ ...dia, bloques: [...dia.bloques, { id: crypto.randomUUID(), title: "Nuevo bloque", exercises: [] }] });
+    updateDia((d) => ({ ...d, bloques: [...d.bloques, { id: crypto.randomUUID(), title: "Nuevo bloque", exercises: [] }] }));
   };
   const insertBloqueAfter = (bIdx: number) => {
     if (!dia) return;
-    const nextBloques = [...dia.bloques];
-    nextBloques.splice(bIdx + 1, 0, { id: crypto.randomUUID(), title: "Nuevo bloque", exercises: [] });
-    updateDia({ ...dia, bloques: nextBloques });
+    updateDia((d) => {
+      const nextBloques = [...d.bloques];
+      nextBloques.splice(bIdx + 1, 0, { id: crypto.randomUUID(), title: "Nuevo bloque", exercises: [] });
+      return { ...d, bloques: nextBloques };
+    });
   };
   const renameBloque = (bIdx: number, title: string) => {
     if (!dia) return;
-    updateDia({ ...dia, bloques: dia.bloques.map((b, i) => (i === bIdx ? { ...b, title } : b)) });
+    updateDia((d) => ({ ...d, bloques: d.bloques.map((b, i) => (i === bIdx ? { ...b, title } : b)) }));
   };
   const removeBloque = (bIdx: number) => {
     if (!dia) return;
-    updateDia({ ...dia, bloques: dia.bloques.filter((_, i) => i !== bIdx) });
+    updateDia((d) => ({ ...d, bloques: d.bloques.filter((_, i) => i !== bIdx) }));
   };
   // Mismo criterio que Plan (fuerza): reordena dos bloques adyacentes.
   const moverBloque = (bIdx: number, delta: -1 | 1) => {
     if (!dia) return;
     const destino = bIdx + delta;
     if (destino < 0 || destino >= dia.bloques.length) return;
-    const nextBloques = [...dia.bloques];
-    [nextBloques[bIdx], nextBloques[destino]] = [nextBloques[destino], nextBloques[bIdx]];
-    updateDia({ ...dia, bloques: nextBloques });
+    updateDia((d) => {
+      const nextBloques = [...d.bloques];
+      [nextBloques[bIdx], nextBloques[destino]] = [nextBloques[destino], nextBloques[bIdx]];
+      return { ...d, bloques: nextBloques };
+    });
   };
 
   const addExercise = (bIdx: number) => {
     if (!dia) return;
-    const nextBloques = dia.bloques.map((b, i) => (i === bIdx ? { ...b, exercises: [...b.exercises, nuevoEjercicio()] } : b));
-    updateDia({ ...dia, bloques: nextBloques });
+    updateDia((d) => ({
+      ...d,
+      bloques: d.bloques.map((b, i) => (i === bIdx ? { ...b, exercises: [...b.exercises, nuevoEjercicio()] } : b)),
+    }));
   };
   const changeExercise = (bIdx: number, eIdx: number, nextEx: EjercicioPlan) => {
     if (!dia) return;
-    const nextBloques = dia.bloques.map((b: BloquePlan, i) =>
-      i === bIdx ? { ...b, exercises: b.exercises.map((e, j) => (j === eIdx ? nextEx : e)) } : b
-    );
-    updateDia({ ...dia, bloques: nextBloques });
+    updateDia((d) => ({
+      ...d,
+      bloques: d.bloques.map((b: BloquePlan, i) =>
+        i === bIdx ? { ...b, exercises: b.exercises.map((e, j) => (j === eIdx ? nextEx : e)) } : b
+      ),
+    }));
   };
   const removeExercise = (bIdx: number, eIdx: number) => {
     if (!dia) return;
-    const nextBloques = dia.bloques.map((b, i) => (i === bIdx ? { ...b, exercises: b.exercises.filter((_, j) => j !== eIdx) } : b));
-    updateDia({ ...dia, bloques: nextBloques });
+    updateDia((d) => ({
+      ...d,
+      bloques: d.bloques.map((b, i) => (i === bIdx ? { ...b, exercises: b.exercises.filter((_, j) => j !== eIdx) } : b)),
+    }));
   };
 
   const guardarEjercicioEnBiblioteca = async (ex: { nombre: string; link: string }) => {
@@ -632,6 +678,28 @@ export function KinePlanView({
                 </button>
               </div>
             )}
+
+            {dia && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={copiarDiaAlPortapapeles}
+                  title="Copiar los ejercicios de esta sesión para pegarlos en otro cliente u otra sección (Plan/Sesiones/Grupos)"
+                  className="dp-text-brand rounded-lg border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium"
+                >
+                  📋 Copiar día
+                </button>
+                <button
+                  type="button"
+                  onClick={pegarDiaDelPortapapeles}
+                  title="Pegar un día copiado (reemplaza los bloques de esta sesión)"
+                  className="dp-text-brand rounded-lg border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium"
+                >
+                  📋 Pegar día
+                </button>
+                {portapapelesMsg && <span className="dp-muted text-xs">{portapapelesMsg}</span>}
+              </div>
+            )}
           </div>
 
           {dia && (
@@ -644,7 +712,10 @@ export function KinePlanView({
               />
               <input
                 value={dia.foco}
-                onChange={(e) => updateDia({ ...dia, foco: e.target.value })}
+                onChange={(e) => {
+                  const valor = e.target.value;
+                  updateDia((d) => ({ ...d, foco: valor }));
+                }}
                 placeholder="Foco (ej. Movilidad de tobillo / Control motor rodilla)"
                 className="mb-4 w-full rounded-lg border border-black/10 px-3 py-1.5 text-sm outline-none focus:dp-border-brand"
               />
