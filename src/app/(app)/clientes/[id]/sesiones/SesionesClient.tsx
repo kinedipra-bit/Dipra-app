@@ -38,6 +38,11 @@ import {
 } from "./actions";
 import { guardarEnBiblioteca } from "../plan/actions";
 import { ExerciseRow, EXERCISE_ROW_GRID_EDITABLE } from "../plan/ExerciseRow";
+import {
+  copiarBloquesAlPortapapeles,
+  leerBloquesDelPortapapeles,
+  clonarBloquesConNuevosIds,
+} from "@/lib/dipra/portapapeles";
 import { crearPrHistorial } from "../evolucion/actions";
 import { METRICS, type MetricKey } from "../evolucion/metricas";
 import { EscalaUnoADiez } from "./EscalaUnoADiez";
@@ -295,6 +300,7 @@ export function SesionesClient({
   // nada (link, carga, RPE/RIR/tempo/descanso, etc.).
   const [bloquesExtra, setBloquesExtra] = useState<BloquePlan[]>([]);
   const [sesionFuenteId, setSesionFuenteId] = useState("");
+  const [portapapelesMsg, setPortapapelesMsg] = useState<string | null>(null);
   const [biblioteca, setBiblioteca] = useState<EjercicioBiblioteca[]>(bibliotecaInicial);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const router = useRouter();
@@ -497,6 +503,25 @@ export function SesionesClient({
   };
 
   const hayEjerciciosExtra = bloquesExtra.some((b) => b.exercises.length > 0);
+
+  // Copiar/pegar vía portapapeles — funciona entre clientes distintos y
+  // entre secciones (Plan, Tareas, Grupos). A diferencia de esas, acá no hay
+  // un "día" fijo que reemplazar: "Pegar" suma los bloques copiados a lo que
+  // ya haya en la sesión (mismo criterio que copiarDeSesionAnterior).
+  const copiarBloquesExtraAlPortapapeles = async () => {
+    const ok = await copiarBloquesAlPortapapeles(bloquesExtra);
+    setPortapapelesMsg(ok ? "✓ Copiado" : "No se pudo copiar.");
+  };
+
+  const pegarBloquesExtraDelPortapapeles = async () => {
+    const bloques = await leerBloquesDelPortapapeles();
+    if (!bloques) {
+      setPortapapelesMsg("No hay ningún día copiado en el portapapeles.");
+      return;
+    }
+    setBloquesExtra((prev) => [...prev, ...clonarBloquesConNuevosIds(bloques)]);
+    setPortapapelesMsg("✓ Pegado");
+  };
 
   const guardar = () => {
     if (!draft) return;
@@ -875,14 +900,35 @@ export function SesionesClient({
                   Mismo formato que Plan/Tareas — para dejarlos acá ya armados y poder copiarlos después.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={addBloqueExtra}
-                className="dp-text-brand shrink-0 text-xs font-medium hover:underline"
-              >
-                + Agregar bloque
-              </button>
+              <div className="flex shrink-0 items-center gap-3">
+                {hayEjerciciosExtra && (
+                  <button
+                    type="button"
+                    onClick={copiarBloquesExtraAlPortapapeles}
+                    title="Copiar estos ejercicios para pegarlos en otro cliente u otra sección (Plan/Tareas/Grupos)"
+                    className="dp-text-brand text-xs font-medium hover:underline"
+                  >
+                    📋 Copiar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={pegarBloquesExtraDelPortapapeles}
+                  title="Pegar un día copiado (se suma a lo que ya haya acá)"
+                  className="dp-text-brand text-xs font-medium hover:underline"
+                >
+                  📋 Pegar
+                </button>
+                <button
+                  type="button"
+                  onClick={addBloqueExtra}
+                  className="dp-text-brand text-xs font-medium hover:underline"
+                >
+                  + Agregar bloque
+                </button>
+              </div>
             </div>
+            {portapapelesMsg && <p className="dp-muted mb-2 text-[11px]">{portapapelesMsg}</p>}
 
             {bloquesExtra.length === 0 ? (
               <p className="dp-muted text-xs">Todavía no agregaste ningún bloque.</p>
