@@ -378,16 +378,24 @@ export function KinePlanView({
     const formData = new FormData();
     formData.append("pdf", file);
     startSubirPdf(async () => {
-      const creado = await subirIndicacionesPdf(clienteId, formData);
-      const url = createBrowserClient().storage.from("indicaciones").getPublicUrl(creado.path).data.publicUrl;
-      setPdfs((prev) => [{ ...creado, url }, ...prev]);
+      const r = await subirIndicacionesPdf(clienteId, formData);
+      if (!r.ok) {
+        window.alert(r.error);
+        return;
+      }
+      const url = createBrowserClient().storage.from("indicaciones").getPublicUrl(r.data.path).data.publicUrl;
+      setPdfs((prev) => [{ ...r.data, url }, ...prev]);
     });
   };
 
   const quitarPdf = (pdf: IndicacionPdfEntry) => {
     if (!window.confirm(`¿Eliminar "${pdf.nombre}"?`)) return;
     startSubirPdf(async () => {
-      await eliminarIndicacionesPdf(clienteId, pdf.id, pdf.path);
+      const r = await eliminarIndicacionesPdf(clienteId, pdf.id, pdf.path);
+      if (!r.ok) {
+        window.alert(r.error);
+        return;
+      }
       setPdfs((prev) => prev.filter((p) => p.id !== pdf.id));
     });
   };
