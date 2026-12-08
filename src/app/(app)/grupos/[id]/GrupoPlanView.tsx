@@ -216,11 +216,16 @@ export function GrupoPlanView({
 
   const addDia = () => {
     if (!semana) return;
-    actualizarSemanaActiva((s) => ({
-      ...s,
-      dias: [...s.dias, { id: crypto.randomUUID(), label: `Día ${s.dias.length + 1}`, foco: "", bloques: blockTemplate() }],
-    }));
-    setDiaIdx(semana.dias.length);
+    let nuevaLongitud = 0;
+    actualizarSemanaActiva((s) => {
+      const nextDias = [
+        ...s.dias,
+        { id: crypto.randomUUID(), label: `Día ${s.dias.length + 1}`, foco: "", bloques: blockTemplate() },
+      ];
+      nuevaLongitud = nextDias.length;
+      return { ...s, dias: nextDias };
+    });
+    setDiaIdx(nuevaLongitud - 1);
   };
   const removeDia = (idx: number) => {
     if (!semana || semana.dias.length <= 1) return;
