@@ -125,38 +125,58 @@ const INDICACIONES_PDF_MAX_BYTES = 4 * 1024 * 1024;
 // nombre de archivo en Storage y su propia fila en
 // client_indicaciones_pdfs, así se pueden tener varios a la vez (ej. un
 // informe médico/imagenología junto con las indicaciones post-sesión).
-export async function subirIndicacionesPdf(clienteId: string, formData: FormData): Promise<IndicacionPdfEntry> {
-  const file = formData.get("pdf");
-  if (!(file instanceof File) || file.size === 0) throw new Error("No se seleccionó ningún archivo.");
-  if (file.type !== "application/pdf") throw new Error("Solo se puede subir un PDF.");
-  if (file.size > INDICACIONES_PDF_MAX_BYTES) throw new Error("El PDF no puede pesar más de 4 MB.");
+// No tira excepción: un throw acá cruza el límite de Server Action y en
+// producción Next.js lo reemplaza por un error genérico sin mensaje (y sin
+// try/catch del lado del cliente, tira abajo toda la página) — devuelve
+// {ok,error} para poder mostrar el motivo real.
+export async function subirIndicacionesPdf(
+  clienteId: string,
+  formData: FormData
+): Promise<{ ok: true; data: IndicacionPdfEntry } | { ok: false; error: string }> {
+  try {
+    const file = formData.get("pdf");
+    if (!(file instanceof File) || file.size === 0) return { ok: false, error: "No se seleccionó ningún archivo." };
+    if (file.type !== "application/pdf") return { ok: false, error: "Solo se puede subir un PDF." };
+    if (file.size > INDICACIONES_PDF_MAX_BYTES) return { ok: false, error: "El PDF no puede pesar más de 4 MB." };
 
-  const supabase = await createClient();
-  const path = `${clienteId}/${crypto.randomUUID()}.pdf`;
-  const { error: uploadError } = await supabase.storage
-    .from("indicaciones")
-    .upload(path, file, { contentType: "application/pdf" });
-  if (uploadError) throw new Error(uploadError.message);
+    const supabase = await createClient();
+    const path = `${clienteId}/${crypto.randomUUID()}.pdf`;
+    const { error: uploadError } = await supabase.storage
+      .from("indicaciones")
+      .upload(path, file, { contentType: "application/pdf" });
+    if (uploadError) return { ok: false, error: uploadError.message };
 
-  const { data, error } = await supabase
-    .from("client_indicaciones_pdfs")
-    .insert({ client_id: clienteId, path, nombre: file.name })
-    .select("*")
-    .single<IndicacionPdfEntry>();
-  if (error) throw new Error(error.message);
-  revalidatePath(`/clientes/${clienteId}/tareas`);
-  return data;
+    const { data, error } = await supabase
+      .from("client_indicaciones_pdfs")
+      .insert({ client_id: clienteId, path, nombre: file.name })
+      .select("*")
+      .single<IndicacionPdfEntry>();
+    if (error) return { ok: false, error: error.message };
+    revalidatePath(`/clientes/${clienteId}/tareas`);
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo subir el PDF." };
+  }
 }
 
-export async function eliminarIndicacionesPdf(clienteId: string, id: string, path: string) {
-  const supabase = await createClient();
-  await supabase.storage.from("indicaciones").remove([path]);
+export async function eliminarIndicacionesPdf(
+  clienteId: string,
+  id: string,
+  path: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const supabase = await createClient();
+    await supabase.storage.from("indicaciones").remove([path]);
 
-  const { error } = await supabase
-    .from("client_indicaciones_pdfs")
-    .delete()
-    .eq("id", id)
-    .eq("client_id", clienteId);
-  if (error) throw new Error(error.message);
-  revalidatePath(`/clientes/${clienteId}/tareas`);
+    const { error } = await supabase
+      .from("client_indicaciones_pdfs")
+      .delete()
+      .eq("id", id)
+      .eq("client_id", clienteId);
+    if (error) return { ok: false, error: error.message };
+    revalidatePath(`/clientes/${clienteId}/tareas`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo eliminar el PDF." };
+  }
 }
