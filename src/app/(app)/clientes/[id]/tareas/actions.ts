@@ -118,8 +118,16 @@ export async function actualizarIndicacionesTexto(clienteId: string, texto: stri
   revalidatePath(`/clientes/${clienteId}/tareas`);
 }
 
-const INDICACIONES_PDF_MAX_BYTES = 4 * 1024 * 1024;
-
+// Vercel tiene un techo duro de ~4.5 MB para el body de una función
+// serverless — pasar el PDF entero por un Server Action (como antes) lo
+// hacía fallar mucho antes del límite que quisiéramos poner nosotros en
+// código. Por eso el archivo en sí se sube DIRECTO del navegador a Storage
+// (ver subirPdf en KinePlanView.tsx, usando el cliente de Supabase del
+// browser) y acá solo llega el path/nombre ya subidos, para dejar la fila
+// en client_indicaciones_pdfs — este Server Action nunca ve los bytes del
+// archivo, así que no tiene ningún límite de tamaño propio (el límite real
+// queda en el bucket de Storage, ver migración 0039).
+//
 // Antes se subía siempre al mismo path ("<client>/indicaciones.pdf"), así
 // que un PDF nuevo pisaba al anterior — ahora cada uno tiene su propio
 // nombre de archivo en Storage y su propia fila en
@@ -129,33 +137,28 @@ const INDICACIONES_PDF_MAX_BYTES = 4 * 1024 * 1024;
 // producción Next.js lo reemplaza por un error genérico sin mensaje (y sin
 // try/catch del lado del cliente, tira abajo toda la página) — devuelve
 // {ok,error} para poder mostrar el motivo real.
-export async function subirIndicacionesPdf(
+export async function registrarIndicacionesPdf(
   clienteId: string,
-  formData: FormData
+  path: string,
+  nombre: string
 ): Promise<{ ok: true; data: IndicacionPdfEntry } | { ok: false; error: string }> {
   try {
-    const file = formData.get("pdf");
-    if (!(file instanceof File) || file.size === 0) return { ok: false, error: "No se seleccionó ningún archivo." };
-    if (file.type !== "application/pdf") return { ok: false, error: "Solo se puede subir un PDF." };
-    if (file.size > INDICACIONES_PDF_MAX_BYTES) return { ok: false, error: "El PDF no puede pesar más de 4 MB." };
+    // El path lo arma el browser como `${clienteId}/${uuid}.pdf` — este
+    // chequeo evita que, por un bug del lado del cliente, se registre acá
+    // un path subido para otro cliente.
+    if (!path.startsWith(`${clienteId}/`)) return { ok: false, error: "Path inválido." };
 
     const supabase = await createClient();
-    const path = `${clienteId}/${crypto.randomUUID()}.pdf`;
-    const { error: uploadError } = await supabase.storage
-      .from("indicaciones")
-      .upload(path, file, { contentType: "application/pdf" });
-    if (uploadError) return { ok: false, error: uploadError.message };
-
     const { data, error } = await supabase
       .from("client_indicaciones_pdfs")
-      .insert({ client_id: clienteId, path, nombre: file.name })
+      .insert({ client_id: clienteId, path, nombre })
       .select("*")
       .single<IndicacionPdfEntry>();
     if (error) return { ok: false, error: error.message };
     revalidatePath(`/clientes/${clienteId}/tareas`);
     return { ok: true, data };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "No se pudo subir el PDF." };
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo registrar el PDF." };
   }
 }
 

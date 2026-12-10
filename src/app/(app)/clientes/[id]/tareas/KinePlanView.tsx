@@ -21,7 +21,7 @@ import {
   eliminarIndicacionesPdf,
   guardarPlanKine,
   obtenerDiasFuerza,
-  subirIndicacionesPdf,
+  registrarIndicacionesPdf,
 } from "./actions";
 import { ExerciseRow, EXERCISE_ROW_GRID_EDITABLE } from "../plan/ExerciseRow";
 import { ResumenDia } from "../plan/ResumenDia";
@@ -412,24 +412,39 @@ export function KinePlanView({
     });
   };
 
+  const PDF_MAX_BYTES = 20 * 1024 * 1024;
+
+  // El archivo se sube directo del navegador a Supabase Storage (no pasa
+  // por un Server Action de Next.js) — en Vercel esas funciones tienen un
+  // techo duro de ~4.5 MB de body, así que un PDF de 10-20 MB nunca iba a
+  // llegar entero al servidor de la app. Subiendo directo a Storage ese
+  // límite no aplica; solo queda el que se pone acá (y el del bucket, ver
+  // migración 0039).
   const subirPdf = (file: File) => {
     if (file.type !== "application/pdf") {
       window.alert("Solo se puede subir un PDF.");
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      window.alert("El PDF no puede pesar más de 4 MB.");
+    if (file.size > PDF_MAX_BYTES) {
+      window.alert("El PDF no puede pesar más de 20 MB.");
       return;
     }
-    const formData = new FormData();
-    formData.append("pdf", file);
     startSubirPdf(async () => {
-      const r = await subirIndicacionesPdf(clienteId, formData);
+      const supabase = createBrowserClient();
+      const path = `${clienteId}/${crypto.randomUUID()}.pdf`;
+      const { error: uploadError } = await supabase.storage
+        .from("indicaciones")
+        .upload(path, file, { contentType: "application/pdf" });
+      if (uploadError) {
+        window.alert(uploadError.message);
+        return;
+      }
+      const r = await registrarIndicacionesPdf(clienteId, path, file.name);
       if (!r.ok) {
         window.alert(r.error);
         return;
       }
-      const url = createBrowserClient().storage.from("indicaciones").getPublicUrl(r.data.path).data.publicUrl;
+      const url = supabase.storage.from("indicaciones").getPublicUrl(r.data.path).data.publicUrl;
       setPdfs((prev) => [{ ...r.data, url }, ...prev]);
     });
   };
