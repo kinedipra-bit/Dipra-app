@@ -153,7 +153,7 @@ function IndicacionesSection({
           </div>
         )}
         <label className="dp-text-brand w-fit cursor-pointer text-xs font-medium hover:underline">
-          {subiendoPdf ? "Subiendo…" : "+ Subir PDF (máx. 4 MB)"}
+          {subiendoPdf ? "Subiendo… (puede tardar unos minutos en archivos grandes)" : "+ Subir PDF (máx. 20 MB)"}
           <input
             type="file"
             accept="application/pdf"
@@ -413,6 +413,20 @@ export function KinePlanView({
   };
 
   const PDF_MAX_BYTES = 20 * 1024 * 1024;
+  const PDF_UPLOAD_TIMEOUT_MS = 3 * 60 * 1000;
+
+  // El cliente de Supabase (storage-js) hace un fetch() normal sin ningún
+  // timeout propio — si la conexión se traba a mitad de subida (wifi
+  // inestable, proxy que corta conexiones largas), la promesa puede quedar
+  // esperando para siempre sin nunca resolver ni rechazar, y el botón
+  // queda en "Subiendo…" sin aviso. Este helper le pone un límite de
+  // tiempo para que eso termine mostrando un error en vez de colgarse.
+  function conTimeout<T>(promise: Promise<T>, ms: number, mensaje: string): Promise<T> {
+    return Promise.race([
+      promise,
+      new Promise<T>((_, reject) => setTimeout(() => reject(new Error(mensaje)), ms)),
+    ]);
+  }
 
   // El archivo se sube directo del navegador a Supabase Storage (no pasa
   // por un Server Action de Next.js) — en Vercel esas funciones tienen un
@@ -430,22 +444,28 @@ export function KinePlanView({
       return;
     }
     startSubirPdf(async () => {
-      const supabase = createBrowserClient();
-      const path = `${clienteId}/${crypto.randomUUID()}.pdf`;
-      const { error: uploadError } = await supabase.storage
-        .from("indicaciones")
-        .upload(path, file, { contentType: "application/pdf" });
-      if (uploadError) {
-        window.alert(uploadError.message);
-        return;
+      try {
+        const supabase = createBrowserClient();
+        const path = `${clienteId}/${crypto.randomUUID()}.pdf`;
+        const { error: uploadError } = await conTimeout(
+          supabase.storage.from("indicaciones").upload(path, file, { contentType: "application/pdf" }),
+          PDF_UPLOAD_TIMEOUT_MS,
+          "La subida tardó demasiado (más de 3 minutos) — probá con una conexión más estable."
+        );
+        if (uploadError) {
+          window.alert(uploadError.message);
+          return;
+        }
+        const r = await registrarIndicacionesPdf(clienteId, path, file.name);
+        if (!r.ok) {
+          window.alert(r.error);
+          return;
+        }
+        const url = supabase.storage.from("indicaciones").getPublicUrl(r.data.path).data.publicUrl;
+        setPdfs((prev) => [{ ...r.data, url }, ...prev]);
+      } catch (e) {
+        window.alert(e instanceof Error ? e.message : "No se pudo subir el PDF.");
       }
-      const r = await registrarIndicacionesPdf(clienteId, path, file.name);
-      if (!r.ok) {
-        window.alert(r.error);
-        return;
-      }
-      const url = supabase.storage.from("indicaciones").getPublicUrl(r.data.path).data.publicUrl;
-      setPdfs((prev) => [{ ...r.data, url }, ...prev]);
     });
   };
 
