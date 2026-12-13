@@ -1569,21 +1569,25 @@ export function PlanView({
             </button>
             {savedAt && !guardando && <span className="dp-muted text-xs">Guardado.</span>}
 
-            <button
-              type="button"
-              onClick={compartirRutina}
-              disabled={compartiendo || !semana.cambios_sin_compartir}
-              className="dp-bg-ink rounded-lg px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
-              title="El cliente solo ve cambios cuando compartís la rutina"
-            >
-              {compartiendo ? "Compartiendo…" : "Compartir rutina"}
-            </button>
-            {sharedAt && !compartiendo ? (
-              <span className="dp-text-brand text-xs">✓ Compartida — el cliente ya la ve.</span>
-            ) : semana.cambios_sin_compartir ? (
-              <span className="dp-alert text-xs">⚠ Cambios sin compartir</span>
-            ) : (
-              <span className="dp-muted text-xs">✓ El cliente ve esta versión</span>
+            {portalHabilitado && (
+              <>
+                <button
+                  type="button"
+                  onClick={compartirRutina}
+                  disabled={compartiendo || !semana.cambios_sin_compartir}
+                  className="dp-bg-ink rounded-lg px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
+                  title="El cliente solo ve cambios cuando compartís la rutina"
+                >
+                  {compartiendo ? "Compartiendo…" : "Compartir rutina"}
+                </button>
+                {sharedAt && !compartiendo ? (
+                  <span className="dp-text-brand text-xs">✓ Compartida — el cliente ya la ve.</span>
+                ) : semana.cambios_sin_compartir ? (
+                  <span className="dp-alert text-xs">⚠ Cambios sin compartir</span>
+                ) : (
+                  <span className="dp-muted text-xs">✓ El cliente ve esta versión</span>
+                )}
+              </>
             )}
 
             <a

@@ -869,21 +869,25 @@ export function KinePlanView({
             </button>
             {savedAt && !guardando && <span className="dp-muted text-xs">Guardado.</span>}
 
-            <button
-              type="button"
-              onClick={compartir}
-              disabled={compartiendo || !plan.cambios_sin_compartir}
-              className="dp-bg-ink rounded-lg px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
-              title="El cliente solo ve cambios cuando compartís"
-            >
-              {compartiendo ? "Compartiendo…" : "Compartir"}
-            </button>
-            {sharedAt && !compartiendo ? (
-              <span className="dp-text-brand text-xs">✓ Compartido — el cliente ya lo ve.</span>
-            ) : plan.cambios_sin_compartir ? (
-              <span className="dp-alert text-xs">⚠ Cambios sin compartir</span>
-            ) : (
-              <span className="dp-muted text-xs">✓ El cliente ve esta versión</span>
+            {portalHabilitado && (
+              <>
+                <button
+                  type="button"
+                  onClick={compartir}
+                  disabled={compartiendo || !plan.cambios_sin_compartir}
+                  className="dp-bg-ink rounded-lg px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
+                  title="El cliente solo ve cambios cuando compartís"
+                >
+                  {compartiendo ? "Compartiendo…" : "Compartir"}
+                </button>
+                {sharedAt && !compartiendo ? (
+                  <span className="dp-text-brand text-xs">✓ Compartido — el cliente ya lo ve.</span>
+                ) : plan.cambios_sin_compartir ? (
+                  <span className="dp-alert text-xs">⚠ Cambios sin compartir</span>
+                ) : (
+                  <span className="dp-muted text-xs">✓ El cliente ve esta versión</span>
+                )}
+              </>
             )}
 
             <a
