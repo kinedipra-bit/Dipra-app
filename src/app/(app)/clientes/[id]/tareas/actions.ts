@@ -31,11 +31,17 @@ async function avisarTareasProgramadas(supabase: Awaited<ReturnType<typeof creat
 // primer acceso a la pestaña "Tareas", no de antemano.
 export async function obtenerOCrearPlanKine(clienteId: string): Promise<PlanKine> {
   const supabase = await createClient();
-  const { data: existente } = await supabase
+  const { data: existente, error: errorLectura } = await supabase
     .from("plan_kine")
     .select("*")
     .eq("client_id", clienteId)
     .maybeSingle<PlanKine>();
+  // maybeSingle() devuelve error:null cuando legítimamente no hay fila
+  // todavía (recién primer acceso a Tareas) — un error acá es otra cosa (ej.
+  // problema transitorio de red/conexión) y hay que avisarlo, no tratarlo
+  // igual que "no existe" e intentar crear una fila nueva encima de la que
+  // ya tiene el cliente.
+  if (errorLectura) throw new Error(errorLectura.message);
   if (existente) return existente;
 
   const { data: creado, error } = await supabase

@@ -14,9 +14,27 @@ export default async function TareasPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const supabase = await createClient();
 
-  const [plan, { data: cliente }, { data: biblioteca }, { data: checkins }, { data: checkinsDiarios }, { data: indicacionesPdfs }] =
+  // obtenerOCrearPlanKine puede tirar si la consulta a plan_kine falla por
+  // un problema transitorio (ver nota en esa función) — sin este try/catch,
+  // eso tiraba abajo toda la página con el error genérico de Next.js en vez
+  // de un mensaje claro de que fue un problema de carga, no que se haya
+  // perdido el plan.
+  let plan;
+  try {
+    plan = await obtenerOCrearPlanKine(id);
+  } catch (e) {
+    return (
+      <div className="dp-surface flex flex-col items-center gap-3 rounded-2xl p-10 text-center shadow-sm">
+        <p className="dp-alert text-sm font-medium">
+          ⚠ No se pudo cargar las tareas de este cliente ({e instanceof Error ? e.message : "error desconocido"}).
+        </p>
+        <p className="dp-muted text-sm">Sus datos siguen en la base — recargá la página para reintentar.</p>
+      </div>
+    );
+  }
+
+  const [{ data: cliente }, { data: biblioteca }, { data: checkins }, { data: checkinsDiarios }, { data: indicacionesPdfs }] =
     await Promise.all([
-      obtenerOCrearPlanKine(id),
       supabase.from("clients").select("portal_habilitado").eq("id", id).single<{ portal_habilitado: boolean }>(),
       supabase.from("biblioteca_ejercicios").select("id, nombre, link").order("nombre").returns<EjercicioBiblioteca[]>(),
       supabase
