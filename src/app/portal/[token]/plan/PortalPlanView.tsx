@@ -54,6 +54,15 @@ export function PortalPlanView({
         {semana.mesociclo || `Semana ${semana.numero}`} {semana.objetivo && `— ${semana.objetivo}`}
       </p>
 
+      {semana.comentario.trim() && (
+        <section className="dp-scope-dark rounded-2xl p-5 shadow-sm">
+          <h2 className="dp-text-brand font-[family-name:var(--font-display)] font-semibold">
+            Comentario de tu profesional
+          </h2>
+          <p className="dp-body mt-1 text-sm whitespace-pre-wrap">{semana.comentario}</p>
+        </section>
+      )}
+
       <div className="dp-scope-dark rounded-2xl p-5 shadow-sm">
         <h2 className="dp-text-brand mb-1 font-[family-name:var(--font-display)] font-semibold">
           Resumen semanal de tu rendimiento

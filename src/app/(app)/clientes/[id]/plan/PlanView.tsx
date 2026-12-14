@@ -361,7 +361,19 @@ export function PlanView({
       : nuevosDias();
 
     startCrear(async () => {
-      const creada = await crearSemana(clienteId, { id, numero, mesociclo, macrociclo, objetivo, duracion_semanas, dias });
+      // El comentario es específico de cada semana (qué cambió y por qué
+      // en ESA semana) — a diferencia de mesociclo/objetivo, no tiene
+      // sentido heredarlo de la anterior, así que arranca vacío.
+      const creada = await crearSemana(clienteId, {
+        id,
+        numero,
+        mesociclo,
+        macrociclo,
+        objetivo,
+        duracion_semanas,
+        comentario: "",
+        dias,
+      });
       setSemanas((prev) => [...prev, creada]);
       setSemanaActivaId(creada.id);
       // crearSemana ya la activó server-side — se refleja acá también.
@@ -429,6 +441,7 @@ export function PlanView({
         macrociclo: semana?.macrociclo ?? "",
         objetivo: plantilla.objetivo,
         duracion_semanas: semana?.duracion_semanas ?? 6,
+        comentario: "",
         dias,
       });
       setSemanas((prev) => [...prev, creada]);
@@ -496,6 +509,7 @@ export function PlanView({
         macrociclo: semana.macrociclo,
         objetivo: semana.objetivo,
         duracion_semanas: semana.duracion_semanas,
+        comentario: semana.comentario,
         dias: semana.dias,
       });
       if (!r.ok) {
@@ -533,6 +547,7 @@ export function PlanView({
         macrociclo: semana.macrociclo,
         objetivo: semana.objetivo,
         duracion_semanas: semana.duracion_semanas,
+        comentario: semana.comentario,
         dias: semana.dias,
       });
       if (!rGuardar.ok) {
@@ -1143,6 +1158,17 @@ export function PlanView({
             />
           )}
         </div>
+
+        <textarea
+          value={semana.comentario}
+          onChange={(e) => {
+            const valor = e.target.value;
+            actualizarSemanaActiva((s) => ({ ...s, comentario: valor }));
+          }}
+          rows={3}
+          placeholder="Comentario para el cliente (ej. qué cambió esta semana y por qué, según lo hablado) — se ve en su portal"
+          className="mb-4 w-full rounded-lg border border-black/10 px-3 py-1.5 text-sm outline-none focus:dp-border-brand"
+        />
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="dp-bg-faint dp-body rounded-lg px-2.5 py-1 text-xs font-medium">

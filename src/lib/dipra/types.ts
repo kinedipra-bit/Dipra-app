@@ -375,6 +375,10 @@ export interface PlanSemana {
   // Duración sugerida del mesociclo en semanas (típico 5-8) — con esto se
   // calcula "semana X de Y" y el aviso de fin de ciclo en Plan.
   duracion_semanas: number;
+  // Texto libre para explicarle al cliente qué cambió esta semana y por
+  // qué — se ve en su portal en vivo (igual que mesociclo/objetivo, no
+  // depende de "Compartir rutina").
+  comentario: string;
   dias: DiaPlan[];
   // "Compartir rutina": `dias` es el borrador que edita el profesional;
   // `dias_publicado` es lo último que el profesional compartió, y es lo
