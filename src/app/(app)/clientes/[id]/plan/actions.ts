@@ -71,6 +71,7 @@ export async function crearSemana(
     macrociclo: string;
     objetivo: string;
     duracion_semanas: number;
+    comentario: string;
     dias: DiaPlan[];
   }
 ): Promise<PlanSemana> {
@@ -86,6 +87,7 @@ export async function crearSemana(
       macrociclo: semana.macrociclo,
       objetivo: semana.objetivo,
       duracion_semanas: semana.duracion_semanas,
+      comentario: semana.comentario,
       dias: semana.dias,
       // Nueva semana, todavía nada compartido — el cliente sigue sin ver
       // esto hasta que el profesional apriete "Compartir rutina".
@@ -182,7 +184,14 @@ export async function eliminarSemana(clienteId: string, semanaId: string) {
 export async function guardarSemana(
   clienteId: string,
   semanaId: string,
-  patch: { mesociclo: string; macrociclo: string; objetivo: string; duracion_semanas: number; dias: DiaPlan[] }
+  patch: {
+    mesociclo: string;
+    macrociclo: string;
+    objetivo: string;
+    duracion_semanas: number;
+    comentario: string;
+    dias: DiaPlan[];
+  }
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
   const { error } = await supabase
