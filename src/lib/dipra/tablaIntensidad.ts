@@ -252,8 +252,12 @@ export function resumenSetsPorCualidad(dias: DiaPlan[]): ResumenCualidad[] {
     resultado.push({ grupoMuscular, cualidad, setsTotales: sets, setsSemanaSugerido: fila.setsSemana, fila, estado });
   });
 
+  // Orden por cualidad (según el orden de CUALIDADES, no alfabético — ese
+  // orden sigue una progresión lógica: Fuerza Máxima/General, Hipertrofia,
+  // Resistencia, Potencia, Pliometría...), y dentro de cada cualidad por
+  // grupo muscular.
   return resultado.sort(
-    (a, b) => a.grupoMuscular.localeCompare(b.grupoMuscular) || a.cualidad.localeCompare(b.cualidad)
+    (a, b) => CUALIDADES.indexOf(a.cualidad) - CUALIDADES.indexOf(b.cualidad) || a.grupoMuscular.localeCompare(b.grupoMuscular)
   );
 }
 
