@@ -22,17 +22,21 @@ export default async function ClientesPage() {
 
   const [{ data: semanas }, { data: sesiones }] = await Promise.all([
     semanaIds.length > 0
-      ? supabase.from("plan_semanas").select("id, dias, created_at").in("id", semanaIds).returns<
-          Pick<PlanSemana, "id" | "dias" | "created_at">[]
+      ? supabase.from("plan_semanas").select("id, dias").in("id", semanaIds).returns<
+          Pick<PlanSemana, "id" | "dias">[]
         >()
-      : Promise.resolve({ data: [] as Pick<PlanSemana, "id" | "dias" | "created_at">[] }),
+      : Promise.resolve({ data: [] as Pick<PlanSemana, "id" | "dias">[] }),
     clienteIds.length > 0
       ? supabase
           .from("sesiones")
-          .select("client_id, fecha, dia_plan_label, registrada_por_cliente, revisada")
+          .select("client_id, dia_plan_label, registrada_por_cliente, revisada, semana_id")
           .in("client_id", clienteIds)
-          .returns<Pick<Sesion, "client_id" | "fecha" | "dia_plan_label" | "registrada_por_cliente" | "revisada">[]>()
-      : Promise.resolve({ data: [] as Pick<Sesion, "client_id" | "fecha" | "dia_plan_label" | "registrada_por_cliente" | "revisada">[] }),
+          .returns<
+            Pick<Sesion, "client_id" | "dia_plan_label" | "registrada_por_cliente" | "revisada" | "semana_id">[]
+          >()
+      : Promise.resolve({
+          data: [] as Pick<Sesion, "client_id" | "dia_plan_label" | "registrada_por_cliente" | "revisada" | "semana_id">[],
+        }),
   ]);
 
   const semanaPorId = new Map((semanas ?? []).map((s) => [s.id, s]));
@@ -43,7 +47,7 @@ export default async function ClientesPage() {
     const semana = c.semana_activa_id ? semanaPorId.get(c.semana_activa_id) : undefined;
     const alertas = alertasCliente({
       dias: semana?.dias ?? [],
-      semanaCreatedAt: semana?.created_at,
+      semanaId: c.semana_activa_id,
       sesiones: sesionesCliente,
       deAlta: c.de_alta,
     });

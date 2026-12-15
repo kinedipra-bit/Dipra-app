@@ -516,6 +516,12 @@ export interface Sesion {
   fecha: string;
   tipo: string;
   dia_plan_label: string;
+  // Semana de Plan (fuerza) que estaba activa al registrar la sesión — para
+  // que "semana completa" (ver alertasProgramacion.ts) sepa con certeza a
+  // qué semana pertenece, en vez de adivinar por fecha+nombre de día (dos
+  // semanas distintas pueden tener días con el mismo nombre). Null en
+  // sesiones de antes de este campo, o si el cliente no tenía semana activa.
+  semana_id: string | null;
   es_primera_sesion: boolean;
   comentarios_pre: string;
   pilares: { sueno: string; nutricion: string; hidratacion: string; movimiento: string; estres: string };
