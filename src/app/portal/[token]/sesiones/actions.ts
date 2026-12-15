@@ -20,7 +20,11 @@ export interface NuevaSesionPortalInput {
 export async function crearSesionPortal(token: string, input: NuevaSesionPortalInput) {
   const admin = createAdminClient();
 
-  const { data: cliente } = await admin.from("clients").select("id").eq("portal_token", token).single();
+  const { data: cliente } = await admin
+    .from("clients")
+    .select("id, semana_activa_id")
+    .eq("portal_token", token)
+    .single();
   if (!cliente) throw new Error("Link inválido");
 
   const { error } = await admin.from("sesiones").insert({
@@ -28,6 +32,10 @@ export async function crearSesionPortal(token: string, input: NuevaSesionPortalI
     fecha: input.fecha,
     tipo: "Entrenamiento personalizado",
     dia_plan_label: input.dia_plan_label,
+    // Semana ACTIVA al momento de registrar — ver nota de semana_id en
+    // Sesion (types.ts): así "semana completa" compara por semana real, no
+    // por fecha+nombre de día.
+    semana_id: cliente.semana_activa_id,
     es_primera_sesion: false,
     comentarios_pre: "",
     pilares: input.pilares,

@@ -27,9 +27,21 @@ function revalidar(clienteId: string) {
 
 export async function crearSesion(clienteId: string, input: NuevaSesionInput) {
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("sesiones")
-    .insert({ client_id: clienteId, ...input, registrada_por_cliente: false, revisada: true });
+  // Semana ACTIVA al momento de registrar — ver nota de semana_id en
+  // Sesion (types.ts): así "semana completa" compara por semana real, no
+  // por fecha+nombre de día.
+  const { data: cliente } = await supabase
+    .from("clients")
+    .select("semana_activa_id")
+    .eq("id", clienteId)
+    .single<{ semana_activa_id: string | null }>();
+  const { error } = await supabase.from("sesiones").insert({
+    client_id: clienteId,
+    ...input,
+    semana_id: cliente?.semana_activa_id ?? null,
+    registrada_por_cliente: false,
+    revisada: true,
+  });
   if (error) throw new Error(error.message);
   await sincronizarPlanConSesion(supabase, clienteId, input.dia_plan_label, input.fecha, input.ejercicios);
   revalidar(clienteId);

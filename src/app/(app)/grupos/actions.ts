@@ -122,11 +122,21 @@ export async function crearSesionGrupal(input: {
 }) {
   if (input.sesionesPorAsistente.length === 0) throw new Error("Marcá al menos una persona que asistió.");
   const supabase = await createClient();
+  // Semana ACTIVA de cada asistente (su plan individual, no el del grupo) al
+  // momento de registrar — ver nota de semana_id en Sesion (types.ts).
+  const clientIds = input.sesionesPorAsistente.map((a) => a.clientId);
+  const { data: clientesData } = await supabase
+    .from("clients")
+    .select("id, semana_activa_id")
+    .in("id", clientIds)
+    .returns<{ id: string; semana_activa_id: string | null }[]>();
+  const semanaActivaPorCliente = new Map((clientesData ?? []).map((c) => [c.id, c.semana_activa_id]));
   const filas = input.sesionesPorAsistente.map(({ clientId, ejercicios }) => ({
     client_id: clientId,
     fecha: input.fecha,
     tipo: "Entrenamiento grupal",
     dia_plan_label: input.diaPlanLabel,
+    semana_id: semanaActivaPorCliente.get(clientId) ?? null,
     es_primera_sesion: false,
     comentarios_pre: "",
     pilares: emptySesionPilares(),

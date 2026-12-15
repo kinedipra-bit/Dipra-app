@@ -5,7 +5,7 @@ export interface AlertaProgramacion {
   detalle: string;
 }
 
-type SesionParaAlerta = Pick<Sesion, "fecha" | "dia_plan_label" | "registrada_por_cliente" | "revisada">;
+type SesionParaAlerta = Pick<Sesion, "dia_plan_label" | "registrada_por_cliente" | "revisada" | "semana_id">;
 
 /**
  * Alertas de programación para UN cliente — pensadas solo para clientes que
@@ -16,19 +16,20 @@ type SesionParaAlerta = Pick<Sesion, "fecha" | "dia_plan_label" | "registrada_po
  *  - "sin-revisar": el cliente registró una sesión desde su portal que el
  *    profesional todavía no marcó como revisada.
  *  - "semana-completa": ya hay una sesión registrada para CADA día de la
- *    semana activa (contando solo sesiones desde que esa semana se creó,
- *    para no confundir con sesiones de una semana anterior que reutilizó
- *    las mismas etiquetas "Día 1"/"Día 2") y todavía es la semana activa —
- *    momento de armar la siguiente.
+ *    semana activa (comparando por `semana_id`, no por fecha — dos semanas
+ *    distintas pueden tener días con el mismo nombre por defecto, así que
+ *    antes una sesión cargada con fechas que se solapaban al cambio de
+ *    semana podía contarse por error como si fuera de la semana nueva) y
+ *    todavía es la semana activa — momento de armar la siguiente.
  */
 export function alertasCliente({
   dias,
-  semanaCreatedAt,
+  semanaId,
   sesiones,
   deAlta = false,
 }: {
   dias: DiaPlan[];
-  semanaCreatedAt: string | null | undefined;
+  semanaId: string | null | undefined;
   sesiones: SesionParaAlerta[];
   // Cliente dado de alta (ver Cliente.de_alta) — ya entrena independiente,
   // no hace falta seguir avisando que "falta programar la siguiente". El
@@ -46,10 +47,9 @@ export function alertasCliente({
     });
   }
 
-  if (!deAlta && dias.length > 0 && semanaCreatedAt) {
-    const desde = semanaCreatedAt.slice(0, 10);
+  if (!deAlta && dias.length > 0 && semanaId) {
     const diasCompletados = new Set(
-      sesiones.filter((s) => s.fecha >= desde && s.dia_plan_label).map((s) => s.dia_plan_label)
+      sesiones.filter((s) => s.semana_id === semanaId && s.dia_plan_label).map((s) => s.dia_plan_label)
     );
     if (dias.every((d) => diasCompletados.has(d.label))) {
       alertas.push({ tipo: "semana-completa", detalle: "Semana completa — falta programar la siguiente" });
