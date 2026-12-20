@@ -103,6 +103,7 @@ export function ExerciseRow({
   // fila lo que ya dice el bloque (confuso: parecía que cada ejercicio ya
   // tenía su propio grupo/cualidad elegido).
   const [etiquetaPropiaAbierta, setEtiquetaPropiaAbierta] = useState(!!(ex.grupoMuscular || ex.cualidad));
+  const [alternativaAbierta, setAlternativaAbierta] = useState(!!ex.linkAlternativo);
   const embedUrl = youtubeEmbedUrl(ex.link);
 
   // Autocompletado contra la biblioteca: si el nombre tipeado matchea
@@ -829,7 +830,52 @@ export function ExerciseRow({
               {linkCambio ? "↻ Actualizar en biblioteca" : "+ Guardar en biblioteca"}
             </button>
           )}
+          {!alternativaAbierta && (
+            <button
+              type="button"
+              onClick={() => setAlternativaAbierta(true)}
+              title="Para sugerirle un ejercicio alternativo si este le molesta/duele"
+              className="dp-text-amber shrink-0 whitespace-nowrap text-[11px] font-medium hover:underline"
+            >
+              + Agregar alternativa
+            </button>
+          )}
         </div>
+      )}
+
+      {/* "Si te molesta, probá este" — video alternativo, se ve en el portal
+          del cliente junto al principal (no lo reemplaza). */}
+      {!readOnly && alternativaAbierta && (
+        <div className="mt-1 flex items-center gap-1.5 pl-0.5">
+          <span className="dp-muted text-[10px] font-medium whitespace-nowrap">Si molesta, probá:</span>
+          <input
+            value={ex.linkAlternativo || ""}
+            onChange={(e) => onChange({ ...ex, linkAlternativo: e.target.value })}
+            placeholder="Link del video alternativo"
+            className="dp-muted flex-1 border-none bg-transparent text-xs outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setAlternativaAbierta(false);
+              onChange({ ...ex, linkAlternativo: "" });
+            }}
+            className="dp-muted hover:dp-alert shrink-0 text-xs"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {readOnly && ex.linkAlternativo?.trim() && (
+        <a
+          href={normalizeLink(ex.linkAlternativo)}
+          target="_blank"
+          rel="noreferrer"
+          className="dp-text-amber mt-0.5 ml-0.5 block text-xs underline"
+        >
+          ¿Te molesta? Probá esta alternativa →
+        </a>
       )}
 
       {allowClientComment ? (

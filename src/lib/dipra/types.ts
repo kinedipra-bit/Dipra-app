@@ -244,6 +244,10 @@ export interface EvaluacionCustomEntry {
 export interface EjercicioPlan {
   id: string;
   nombre: string;
+  // Video alternativo a sugerir si el principal le molesta/duele al cliente
+  // (ej. "si te duele la rodilla, probá este"). Se ve en su portal junto al
+  // ejercicio, no reemplaza `link` — las dos conviven.
+  linkAlternativo?: string;
   series: number;
   reps: number;
   kg: number;
