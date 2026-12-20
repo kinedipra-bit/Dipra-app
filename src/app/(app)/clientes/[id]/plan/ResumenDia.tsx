@@ -40,25 +40,29 @@ export function ResumenDia({ dia }: { dia: DiaPlan }) {
                             ? `${e.vueltas ?? 0} vueltas`
                             : `${kgTexto}kg${e.pesoCadaUno ? " c/u" : ""}`;
                   return (
-                    <div key={e.id} className="flex items-center justify-between gap-3 py-1.5">
-                      <div className="min-w-0">
-                        {e.link ? (
-                          <a
-                            href={normalizeLink(e.link)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="dp-text-brand block truncate text-sm underline"
-                          >
-                            {e.nombre}
-                          </a>
-                        ) : (
-                          <span className="dp-ink block truncate text-sm">{e.nombre}</span>
-                        )}
-                        {e.comentarioCliente && (
-                          <p className="dp-text-amber mt-0.5 text-[11px]">&ldquo;{e.comentarioCliente}&rdquo;</p>
-                        )}
-                      </div>
-                      <span className="dp-muted shrink-0 text-right font-mono text-xs">
+                    // Nombre y detalle van en líneas separadas (no un flex row
+                    // en una sola línea) — con la tarjeta angosta de "Resumen
+                    // de la semana" (w-72, una por día), el detalle con
+                    // tempo/descanso/RPE no entraba al lado del nombre y se
+                    // desbordaba de la columna, superponiéndose con la del
+                    // día de al lado.
+                    <div key={e.id} className="py-1.5">
+                      {e.link ? (
+                        <a
+                          href={normalizeLink(e.link)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="dp-text-brand block truncate text-sm underline"
+                        >
+                          {e.nombre}
+                        </a>
+                      ) : (
+                        <span className="dp-ink block truncate text-sm">{e.nombre}</span>
+                      )}
+                      {e.comentarioCliente && (
+                        <p className="dp-text-amber mt-0.5 text-[11px]">&ldquo;{e.comentarioCliente}&rdquo;</p>
+                      )}
+                      <span className="dp-muted block text-xs font-mono">
                         {e.series}×{e.reps}
                         {e.unilateral ? " c/u" : ""}×{cargaTexto}
                         {e.tipoCarga ? ` (${e.tipoCarga})` : ""}
