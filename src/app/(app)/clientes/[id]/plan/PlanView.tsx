@@ -1217,7 +1217,7 @@ export function PlanView({
       {vista === "resumen-semana" ? (
         <div className="flex gap-4 overflow-x-auto pb-2">
           {semana.dias.map((d) => (
-            <div key={d.id} className="w-72 shrink-0">
+            <div key={d.id} className="w-80 shrink-0">
               <ResumenDia dia={d} />
             </div>
           ))}
