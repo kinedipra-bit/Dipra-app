@@ -208,6 +208,17 @@ export interface ResumenCualidad {
   estado: "bajo" | "dentro" | "sobre";
 }
 
+// Reps representativas de un ejercicio — si varían por serie (ej. pirámide
+// 5-3-3-1), toma la más alta: alcanza con que ALGUNA serie pase el umbral de
+// hipertrofia para que el ejercicio ya esté construyendo algo de eso.
+function repsEfectivas(e: EjercicioPlan): number {
+  const repsSeriesActivo = (e.repsSeries ?? []).some((r) => Number(r) > 0);
+  if (repsSeriesActivo) {
+    return Math.max(...(e.repsSeries ?? []).map((r) => Number(r) || 0));
+  }
+  return Number(e.reps) || 0;
+}
+
 // Suma los sets (campo `series`) de cada ejercicio de la semana que tenga
 // TANTO grupo muscular COMO cualidad efectivos (propios o heredados del
 // bloque) — un ejercicio a medio describir no debe sumar a la sugerencia.
@@ -230,10 +241,12 @@ export function resumenSetsPorCualidad(dias: DiaPlan[]): ResumenCualidad[] {
         if (!cualidad || !grupoMuscular) return;
         const sets = Number(e.series) || 0;
         sumar(grupoMuscular, cualidad, sets);
-        // Fuerza General / Base también construye hipertrofia: se suma
-        // directo a Hipertrofia Funcional según la cualidad que el
-        // profesional tageó, sin adivinar por el nombre del ejercicio.
-        if (cualidad === "Fuerza General / Base") {
+        // Fuerza General / Base también construye hipertrofia, pero solo si
+        // se hace a más de 5 reps — a 5 o menos es más esfuerzo máximo/SNC
+        // (como Fuerza Máxima, que nunca suma acá) que estímulo de
+        // hipertrofia real. Se decide por la cualidad que el profesional
+        // tageó, sin adivinar por el nombre del ejercicio.
+        if (cualidad === "Fuerza General / Base" && repsEfectivas(e) > 5) {
           sumar(grupoMuscular, "Hipertrofia Funcional", sets);
         }
       });
