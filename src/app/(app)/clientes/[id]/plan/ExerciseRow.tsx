@@ -98,6 +98,7 @@ export function ExerciseRow({
   const [repsPorSerieAbierto, setRepsPorSerieAbierto] = useState(repsSeriesActivo);
   const [tiempoPorSerieAbierto, setTiempoPorSerieAbierto] = useState(tiempoSeriesActivo);
   const [videoAbierto, setVideoAbierto] = useState(false);
+  const [videoAltAbierto, setVideoAltAbierto] = useState(false);
   // El toggle de grupo/cualidad propios arranca abierto solo si el ejercicio
   // ya tiene algo cargado ahí — si no, queda oculto para no repetir en cada
   // fila lo que ya dice el bloque (confuso: parecía que cada ejercicio ya
@@ -105,6 +106,7 @@ export function ExerciseRow({
   const [etiquetaPropiaAbierta, setEtiquetaPropiaAbierta] = useState(!!(ex.grupoMuscular || ex.cualidad));
   const [alternativaAbierta, setAlternativaAbierta] = useState(!!ex.linkAlternativo);
   const embedUrl = youtubeEmbedUrl(ex.link);
+  const embedUrlAlt = youtubeEmbedUrl(ex.linkAlternativo || "");
 
   // Autocompletado contra la biblioteca: si el nombre tipeado matchea
   // (case-insensitive) un ejercicio de la biblioteca Y además es un ejercicio
@@ -437,6 +439,22 @@ export function ExerciseRow({
           <iframe
             src={embedUrl}
             title={`Video de ${ex.nombre}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            className="h-full w-full border-0"
+          />
+        </div>
+      )}
+
+      {videoAltAbierto && embedUrlAlt && (
+        <div
+          className={`mt-2 overflow-hidden rounded-lg ${
+            esYoutubeVertical(ex.linkAlternativo || "") ? "aspect-[9/16] w-full max-w-[280px]" : "aspect-video w-full"
+          }`}
+        >
+          <iframe
+            src={embedUrlAlt}
+            title={`Video alternativo de ${ex.nombre}`}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
             className="h-full w-full border-0"
@@ -854,10 +872,20 @@ export function ExerciseRow({
             placeholder="Link del video alternativo"
             className="dp-muted flex-1 border-none bg-transparent text-xs outline-none"
           />
+          {embedUrlAlt && (
+            <button
+              type="button"
+              onClick={() => setVideoAltAbierto((v) => !v)}
+              className="dp-text-amber shrink-0 whitespace-nowrap text-[11px] font-medium hover:underline"
+            >
+              {videoAltAbierto ? "Ocultar vista previa" : "▶ Vista previa"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
               setAlternativaAbierta(false);
+              setVideoAltAbierto(false);
               onChange({ ...ex, linkAlternativo: "" });
             }}
             className="dp-muted hover:dp-alert shrink-0 text-xs"
@@ -868,14 +896,24 @@ export function ExerciseRow({
       )}
 
       {readOnly && ex.linkAlternativo?.trim() && (
-        <a
-          href={normalizeLink(ex.linkAlternativo)}
-          target="_blank"
-          rel="noreferrer"
-          className="dp-text-amber mt-0.5 ml-0.5 block text-xs underline"
-        >
-          ¿Te molesta? Probá esta alternativa →
-        </a>
+        embedUrlAlt ? (
+          <button
+            type="button"
+            onClick={() => setVideoAltAbierto((v) => !v)}
+            className="dp-text-amber mt-0.5 ml-0.5 block text-left text-xs underline decoration-dotted"
+          >
+            <span aria-hidden>▶</span> ¿Te molesta? Probá esta alternativa
+          </button>
+        ) : (
+          <a
+            href={normalizeLink(ex.linkAlternativo)}
+            target="_blank"
+            rel="noreferrer"
+            className="dp-text-amber mt-0.5 ml-0.5 block text-xs underline"
+          >
+            ¿Te molesta? Probá esta alternativa →
+          </a>
+        )
       )}
 
       {allowClientComment ? (
