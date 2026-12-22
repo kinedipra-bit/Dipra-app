@@ -371,18 +371,28 @@ export function SesionesClient({
   // le volvía a mostrar el número viejo de la sesión anterior, tapando el
   // cambio que acababa de hacer. El Plan ya es la fuente de verdad
   // (se actualiza solo con lo real), así que alcanza con leerlo directo.
+  // Recibe una función en vez de un NuevaSesionInput ya armado: así siempre
+  // parte del estado más reciente (vía setDraft((prev) => ...)) en vez de la
+  // variable `draft` capturada en el closure del render, que puede quedar
+  // vieja si dos actualizaciones caen en el mismo batch de React antes de un
+  // re-render (mismo bug que se arregló en PlanView.tsx — perdía ediciones
+  // silenciosamente al tipear varios campos seguidos durante una sesión).
+  const actualizarDraft = (transform: (d: NuevaSesionInput) => NuevaSesionInput) => {
+    setDraft((prev) => (prev ? transform(prev) : prev));
+  };
+
   const elegirDia = (label: string) => {
-    if (!draft) return;
     const dia = diasPlan.find((d) => d.label === label);
     const ejercicios = dia ? ejerciciosDesdeDia(dia) : [];
-    setDraft({ ...draft, dia_plan_label: label, ejercicios });
+    actualizarDraft((d) => ({ ...d, dia_plan_label: label, ejercicios }));
   };
 
   const updateEjercicio = (idx: number, patch: Partial<EjercicioSesion>) => {
-    if (!draft) return;
-    const next = [...draft.ejercicios];
-    next[idx] = { ...next[idx], ...patch };
-    setDraft({ ...draft, ejercicios: next });
+    actualizarDraft((d) => {
+      const next = [...d.ejercicios];
+      next[idx] = { ...next[idx], ...patch };
+      return { ...d, ejercicios: next };
+    });
   };
 
   // Agregar/renombrar bloques y ejercicios directo en el registro de la
@@ -391,34 +401,36 @@ export function SesionesClient({
   // del plan ya trajo, en vez de solo poder cargar números sobre lo
   // existente. `insertAfterIdx` en -1 inserta al principio.
   const addEjercicioEnDraft = (bloqueTitle: string, insertAfterIdx: number) => {
-    if (!draft) return;
-    const nuevo = nuevoEjercicioSesionVacio(bloqueTitle);
-    const next = [...draft.ejercicios];
-    next.splice(insertAfterIdx + 1, 0, nuevo);
-    setDraft({ ...draft, ejercicios: next });
+    actualizarDraft((d) => {
+      const nuevo = nuevoEjercicioSesionVacio(bloqueTitle);
+      const next = [...d.ejercicios];
+      next.splice(insertAfterIdx + 1, 0, nuevo);
+      return { ...d, ejercicios: next };
+    });
   };
 
   const addBloqueEnDraft = (insertAfterIdx: number) => {
-    if (!draft) return;
-    const titulo = tituloBloqueUnicoEnDraft(draft.ejercicios);
-    const nuevo = nuevoEjercicioSesionVacio(titulo);
-    const next = [...draft.ejercicios];
-    next.splice(insertAfterIdx + 1, 0, nuevo);
-    setDraft({ ...draft, ejercicios: next });
+    actualizarDraft((d) => {
+      const titulo = tituloBloqueUnicoEnDraft(d.ejercicios);
+      const nuevo = nuevoEjercicioSesionVacio(titulo);
+      const next = [...d.ejercicios];
+      next.splice(insertAfterIdx + 1, 0, nuevo);
+      return { ...d, ejercicios: next };
+    });
   };
 
   const renameBloqueDraft = (idxs: number[], nuevoTitulo: string) => {
-    if (!draft) return;
-    const next = [...draft.ejercicios];
-    idxs.forEach((i) => {
-      next[i] = { ...next[i], bloqueTitle: nuevoTitulo };
+    actualizarDraft((d) => {
+      const next = [...d.ejercicios];
+      idxs.forEach((i) => {
+        next[i] = { ...next[i], bloqueTitle: nuevoTitulo };
+      });
+      return { ...d, ejercicios: next };
     });
-    setDraft({ ...draft, ejercicios: next });
   };
 
   const removeEjercicioDraft = (idx: number) => {
-    if (!draft) return;
-    setDraft({ ...draft, ejercicios: draft.ejercicios.filter((_, i) => i !== idx) });
+    actualizarDraft((d) => ({ ...d, ejercicios: d.ejercicios.filter((_, i) => i !== idx) }));
   };
 
   // "Ejercicios planificados en esta sesión" — mismo CRUD que PlanView,
@@ -534,7 +546,11 @@ export function SesionesClient({
     const ejerciciosDraft = draft.ejercicios.filter((e) => e.nombre.trim());
     const input = { ...draft, ejercicios: [...ejerciciosDraft, ...extrasComoSesion] };
     startTransition(async () => {
-      await crearSesion(clienteId, input);
+      const r = await crearSesion(clienteId, input);
+      if (!r.ok) {
+        window.alert(r.error);
+        return;
+      }
       setDraft(null);
       setBloquesExtra([]);
       setModo("list");
@@ -701,7 +717,10 @@ export function SesionesClient({
             <input
               type="date"
               value={draft.fecha}
-              onChange={(e) => setDraft({ ...draft, fecha: e.target.value })}
+              onChange={(e) => {
+                const valor = e.target.value;
+                actualizarDraft((d) => ({ ...d, fecha: valor }));
+              }}
               className={`${inputClass} font-mono`}
             />
           </label>
@@ -709,7 +728,10 @@ export function SesionesClient({
             <span className="dp-body font-medium">Tipo de sesión</span>
             <select
               value={draft.tipo}
-              onChange={(e) => setDraft({ ...draft, tipo: e.target.value })}
+              onChange={(e) => {
+                const valor = e.target.value;
+                actualizarDraft((d) => ({ ...d, tipo: valor }));
+              }}
               className={inputClass}
             >
               {TIPOS_SESION.map((t) => (
@@ -741,7 +763,10 @@ export function SesionesClient({
           <input
             type="checkbox"
             checked={draft.es_primera_sesion}
-            onChange={(e) => setDraft({ ...draft, es_primera_sesion: e.target.checked })}
+            onChange={(e) => {
+              const valor = e.target.checked;
+              actualizarDraft((d) => ({ ...d, es_primera_sesion: valor }));
+            }}
           />
           Es la primera sesión con este cliente
         </label>
@@ -751,7 +776,10 @@ export function SesionesClient({
           <textarea
             rows={2}
             value={draft.comentarios_pre}
-            onChange={(e) => setDraft({ ...draft, comentarios_pre: e.target.value })}
+            onChange={(e) => {
+              const valor = e.target.value;
+              actualizarDraft((d) => ({ ...d, comentarios_pre: valor }));
+            }}
             placeholder="Cómo se siente hoy, energía, dolores previos, ánimo…"
             className={inputClass}
           />
@@ -767,7 +795,7 @@ export function SesionesClient({
                 <span className="dp-muted text-[10px] font-medium">{p.label}</span>
                 <EscalaUnoADiez
                   value={draft.pilares[p.key]}
-                  onChange={(v) => setDraft({ ...draft, pilares: { ...draft.pilares, [p.key]: v } })}
+                  onChange={(v) => actualizarDraft((d) => ({ ...d, pilares: { ...d.pilares, [p.key]: v } }))}
                   invertido={pilarInvertido(p)}
                 />
               </div>
@@ -1068,7 +1096,10 @@ export function SesionesClient({
           <textarea
             rows={3}
             value={draft.comentarios}
-            onChange={(e) => setDraft({ ...draft, comentarios: e.target.value })}
+            onChange={(e) => {
+              const valor = e.target.value;
+              actualizarDraft((d) => ({ ...d, comentarios: valor }));
+            }}
             className={inputClass}
           />
         </label>

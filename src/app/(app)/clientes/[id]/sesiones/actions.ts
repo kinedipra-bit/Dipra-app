@@ -25,26 +25,39 @@ function revalidar(clienteId: string) {
   revalidatePath("/clientes");
 }
 
-export async function crearSesion(clienteId: string, input: NuevaSesionInput) {
-  const supabase = await createClient();
-  // Semana ACTIVA al momento de registrar — ver nota de semana_id en
-  // Sesion (types.ts): así "semana completa" compara por semana real, no
-  // por fecha+nombre de día.
-  const { data: cliente } = await supabase
-    .from("clients")
-    .select("semana_activa_id")
-    .eq("id", clienteId)
-    .single<{ semana_activa_id: string | null }>();
-  const { error } = await supabase.from("sesiones").insert({
-    client_id: clienteId,
-    ...input,
-    semana_id: cliente?.semana_activa_id ?? null,
-    registrada_por_cliente: false,
-    revisada: true,
-  });
-  if (error) throw new Error(error.message);
-  await sincronizarPlanConSesion(supabase, clienteId, input.dia_plan_label, input.fecha, input.ejercicios);
-  revalidar(clienteId);
+// No tira excepción: un throw acá cruza el límite de Server Action y en
+// producción Next.js lo reemplaza por un error genérico sin mensaje (y sin
+// try/catch del lado del cliente, el profesional no se entera de que
+// falló — parecía guardado cuando en realidad la sesión ni se había
+// creado). Devuelve {ok,error} para poder mostrar el motivo real.
+export async function crearSesion(
+  clienteId: string,
+  input: NuevaSesionInput
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const supabase = await createClient();
+    // Semana ACTIVA al momento de registrar — ver nota de semana_id en
+    // Sesion (types.ts): así "semana completa" compara por semana real, no
+    // por fecha+nombre de día.
+    const { data: cliente } = await supabase
+      .from("clients")
+      .select("semana_activa_id")
+      .eq("id", clienteId)
+      .single<{ semana_activa_id: string | null }>();
+    const { error } = await supabase.from("sesiones").insert({
+      client_id: clienteId,
+      ...input,
+      semana_id: cliente?.semana_activa_id ?? null,
+      registrada_por_cliente: false,
+      revisada: true,
+    });
+    if (error) return { ok: false, error: error.message };
+    await sincronizarPlanConSesion(supabase, clienteId, input.dia_plan_label, input.fecha, input.ejercicios);
+    revalidar(clienteId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo guardar la sesión." };
+  }
 }
 
 export async function eliminarSesion(clienteId: string, sesionId: string) {
